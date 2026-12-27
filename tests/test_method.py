@@ -6,12 +6,13 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 
 from r2mem import data, learning
 from r2mem.bank import Bank, collect
-from r2mem.client import Generator
+from r2mem.client import Generator, endpoint
 from r2mem.common import read, seed_for, write
 from r2mem.gam_adapter import GAM_ROOT, Documents, connect
 from r2mem.report import online_tokens, report
@@ -51,8 +52,6 @@ class Stub:
         self.requests = []
 
     def __call__(self, messages, **params):
-        if params["temperature"] < 0.3:
-            raise AssertionError("Unexpected sampling temperature")
         self.requests.append((messages, params))
         value = next(self.queue)
         text = value if isinstance(value, str) else json.dumps(value)
@@ -81,6 +80,57 @@ def grades():
 
 
 class Protocol(unittest.TestCase):
+    def test_judge_temperature(self):
+        judge = Stub({"results": grades()}, {"results": grades()})
+        with patch("openai.OpenAI") as client, patch("httpx.Client"):
+            client.return_value.chat.completions.create = judge
+            call = endpoint("gpt-4o", "http://localhost")
+            learning.evaluate(call, [], 2)
+            learning.evaluate(call, [], 2, temperature=0.2)
+        self.assertEqual([p["temperature"] for _, p in judge.requests], [0.3, 0.2])
+
+    def test_reflection_parity(self):
+        g, _ = connect(ROOT, "locomo")
+        from r2mem.agent import R2Mem
+
+        bank = SimpleNamespace(retrieve=lambda *args: ("rule", []))
+        pages = g.InMemoryPageStore()
+        pages.add(g.Page(header="page", content="the passage"))
+        index = g.IndexRetriever({})
+        index.page_store = pages
+        situation = {"situation": "owner"}
+        cases = [
+            ([{"enough": True}], 1, True),
+            ([{"enough": False}, {"new_requests": ["next"]}], 3, False),
+            (["invalid JSON"], 3, False),
+            ([{"enough": False}, "invalid JSON"], 3, False),
+        ]
+        for replies, rounds, enough in cases:
+            traces = []
+            for cls in (g.ResearchAgent, R2Mem):
+                step = [PLAN, TRACE[0]["temp_memory"], *replies]
+                kwargs = {}
+                if cls is R2Mem:
+                    step = [situation, *step[:2], situation, *replies]
+                    kwargs["bank"] = bank
+                model = Stub(*(step * rounds))
+                agent = cls(
+                    page_store=pages,
+                    generator=Generator(model, 0.3, 2048),
+                    max_iters=3,
+                    **kwargs,
+                )
+                agent.retrievers = {"page_index": index}
+                with self.subTest(agent=cls.__name__, replies=replies), redirect_stdout(StringIO()):
+                    trace = agent.research("who").raw_memory["iterations"]
+                    traces.append([t["decision"] for t in trace])
+                    self.assertEqual(agent.generator.errors, [])
+                    self.assertEqual(len(trace), rounds)
+                    self.assertEqual(len(model.requests), rounds * len(step))
+                    self.assertTrue(all(t["decision"]["enough"] == enough for t in trace))
+            self.assertEqual(len(traces), 2)
+            self.assertEqual(traces[0], traces[1])
+
     def test_long_context(self):
         connect(ROOT, "hotpotqa")
         from r2mem.agent import fit_pages

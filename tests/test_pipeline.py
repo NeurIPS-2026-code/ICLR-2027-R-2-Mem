@@ -68,13 +68,25 @@ class Pipeline(unittest.TestCase):
             patch.object(
                 sys,
                 "argv",
-                ["r2mem", "hotpotqa", "--output", tmp, "--workers", "1"],
+                [
+                    "r2mem",
+                    "hotpotqa",
+                    "--output",
+                    tmp,
+                    "--workers",
+                    "1",
+                    "--judge-temperature",
+                    "0.2",
+                ],
             ),
             redirect_stdout(StringIO()),
         ):
             cli.main()
             out = Path(tmp) / "hotpotqa-56k/Qwen2.5-7B-Instruct"
             self.assertEqual(len(generated), 21)
+            self.assertEqual(read(out / "config.json")["judge_temperature"], 0.2)
+            self.assertEqual({params["temperature"] for _, params in judge.requests}, {0.2})
+            self.assertEqual({params["temperature"] for _, params in model.requests}, {0.3})
             for i, seed in enumerate((42, 43, 44)):
                 self.assertEqual(split.call_args_list[i].args[-1]["q0"], seed - 33)
                 self.assertIn(f"prediction-{seed}", judge.requests[3 * i][0][1]["content"])

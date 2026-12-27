@@ -38,11 +38,11 @@ def evaluation_messages(question, references, prediction, trace):
     ]
 
 
-def evaluate(judge, messages, n):
+def evaluate(judge, messages, n, temperature=TEMPERATURE):
     for _ in range(8):
         out = judge(
             messages,
-            temperature=TEMPERATURE,
+            temperature=temperature,
             max_completion_tokens=4096,
             response_format={"type": "json_object"},
         )

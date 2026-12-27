@@ -10,7 +10,7 @@ from .gam_adapter import GAM_ROOT, Documents
 from .report import report
 
 
-def build_bank(folder, rows, ids, seed, judge, model, workers):
+def build_bank(folder, rows, ids, seed, judge, model, workers, judge_temperature=TEMPERATURE):
     def process(q):
         row = rows[q]
         src = read(folder / "baseline" / f"{q}.json")
@@ -22,7 +22,7 @@ def build_bank(folder, rows, ids, seed, judge, model, workers):
             messages = learning.evaluation_messages(
                 row["question"], row["gold"], src["pred"], trace
             )
-            write(path, learning.evaluate(judge, messages, len(trace)))
+            write(path, learning.evaluate(judge, messages, len(trace), judge_temperature))
         grades = read(path)["results"]
         dest = folder / "items" / f"{q}.json"
         if not dest.exists():
@@ -66,6 +66,7 @@ def run(args):
             "model": args.model,
             "tokenizer": args.tokenizer or args.model,
             "judge": args.judge,
+            "judge_temperature": args.judge_temperature,
             "temperature": TEMPERATURE,
             "files": {f.name: data.checksum(f) for f in files},
         },
@@ -115,7 +116,16 @@ def run(args):
             if not (folder / "bank.json").exists():
                 if judge is None:
                     judge = endpoint(args.judge)
-                build_bank(folder, rows, selected[seed]["source"], seed, judge, model, args.workers)
+                build_bank(
+                    folder,
+                    rows,
+                    selected[seed]["source"],
+                    seed,
+                    judge,
+                    model,
+                    args.workers,
+                    args.judge_temperature,
+                )
             freeze(folder / "bank.sha.json", {"sha256": data.checksum(folder / "bank.json")})
     if args.stage == "learn":
         return
@@ -151,6 +161,12 @@ def main():
     cli.add_argument("--tokenizer")
     cli.add_argument("--embedding", default="BAAI/bge-m3")
     cli.add_argument("--judge", default="gpt-4o")
+    cli.add_argument(
+        "--judge-temperature",
+        type=float,
+        default=TEMPERATURE,
+        help="Sampling temperature for offline evaluation (default: %(default)s)",
+    )
     cli.add_argument(
         "--seeds", nargs="+", type=int, choices=list(data.SOURCES), default=list(data.SOURCES)
     )

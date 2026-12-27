@@ -55,10 +55,8 @@ class R2Mem(ResearchAgent):
         self.routing.append({"module": module, "situation": situation, "selected": hits})
         return rules
 
-    def _json(self, text, allow_list=False):
+    def _json(self, text):
         data = self.generator.generate_single(prompt=text, schema=True)["json"]
-        if allow_list and isinstance(data, list):
-            data = data[0] if data else {}
         if not isinstance(data, dict):
             raise TypeError("Expected a JSON object")
         return data
@@ -97,13 +95,11 @@ class R2Mem(ResearchAgent):
         rules = self._rules("Reflection", request, result)
         fields = {"request": request, "result": result.content, "experience": rules}
         try:
-            check = self._json(prompt("reflection").format(**fields), allow_list=True)
+            check = self._json(prompt("reflection").format(**fields))
             if check.get("enough"):
                 return ReflectionDecision(enough=True)
-            requests = self._json(prompt("followup").format(**fields), allow_list=True).get(
-                "new_requests"
-            )
+            requests = self._json(prompt("followup").format(**fields)).get("new_requests")
             followup = " ".join(requests) if requests and isinstance(requests, list) else None
             return ReflectionDecision(enough=False, new_request=followup)
         except (ValueError, TypeError):
-            return ReflectionDecision(enough=True)
+            return ReflectionDecision(enough=False, new_request=None)

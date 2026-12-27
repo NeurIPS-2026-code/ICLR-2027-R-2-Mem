@@ -32,8 +32,7 @@ def endpoint(model, url=None):
     )
 
     def generate(messages, **params):
-        if params.setdefault("temperature", TEMPERATURE) < TEMPERATURE:
-            raise ValueError(f"Temperature must be at least {TEMPERATURE}")
+        params.setdefault("temperature", TEMPERATURE)
         return client.chat.completions.create(model=model, messages=messages, **params)
 
     return generate
