@@ -1,3 +1,4 @@
+import warnings
 from statistics import mean
 
 from .common import read, write
@@ -7,28 +8,23 @@ METRICS = {"f1": "F1", "bleu1": "BLEU-1", "tokens": "tokens/query"}
 
 
 def online_tokens(record):
-    calls = record.get("calls") or []
-    if not {"research", "answer"} <= {c["role"] for c in calls}:
-        return None
-    total = 0
-    for call in calls:
-        if call["role"] not in ("research", "answer"):
+    counts = []
+    for call in record.get("calls") or []:
+        if not isinstance(call, dict) or call.get("role") not in ("research", "answer"):
             continue
         count = call.get("total_tokens")
-        if count is None:
+        if type(count) is not int or count < 0:
             parts = (call.get("prompt_tokens"), call.get("completion_tokens"))
             if not all(type(n) is int and n >= 0 for n in parts):
-                return None
+                continue
             count = sum(parts)
-        if type(count) is not int or count < 0:
-            return None
-        total += count
-    return total
+        counts.append(count)
+    return sum(counts) if counts else None
 
 
-def complete_mean(values):
-    values = list(values)
-    return None if None in values else mean(values)
+def available_mean(values):
+    values = [v for v in values if v is not None]
+    return mean(values) if values else None
 
 
 def format_summary(summary):
@@ -71,8 +67,12 @@ def report(root, rows, seeds):
             raise ValueError("Unknown question IDs")
         pairs = {}
         for q in ids:
-            a = read(folder / "baseline" / f"{q}.json")
-            b = read(folder / "predictions" / f"{q}.json")
+            try:
+                a = read(folder / "baseline" / f"{q}.json")
+                b = read(folder / "predictions" / f"{q}.json")
+            except FileNotFoundError as error:
+                warnings.warn(f"Seed {seed} skipped {q}, missing {error.filename}")
+                continue
             if (
                 a["qid"] != q
                 or b["qid"] != q
@@ -81,6 +81,9 @@ def report(root, rows, seeds):
                 or b["seed"] != seed
             ):
                 raise ValueError(f"Unpaired result for seed {seed}, question {q}")
+            if any(r.get(k) is None for r in (a, b) for k in metrics if k != "tokens"):
+                warnings.warn(f"Seed {seed} skipped {q}, missing answer score")
+                continue
             for result in (a, b):
                 result["tokens"] = online_tokens(result)
             pairs[q] = a, b
@@ -94,8 +97,8 @@ def report(root, rows, seeds):
             values = {"n": len(selected)}
             for k in metrics:
                 values[k] = {
-                    "gam": complete_mean(a[k] for a, b in selected),
-                    "r2mem": complete_mean(b[k] for a, b in selected),
+                    "gam": available_mean(a[k] for a, b in selected),
+                    "r2mem": available_mean(b[k] for a, b in selected),
                 }
             scores[seed][scope] = values
     summary = {}
@@ -103,7 +106,7 @@ def report(root, rows, seeds):
         summary[scope] = {}
         for k in metrics:
             stats = {
-                method: {"mean": complete_mean(scores[s][scope][k][method] for s in seeds)}
+                method: {"mean": available_mean(scores[s][scope][k][method] for s in seeds)}
                 for method in METHODS
             }
             summary[scope][k] = stats

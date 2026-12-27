@@ -128,6 +128,8 @@ python -m r2mem locomo --model Qwen/Qwen2.5-3B-Instruct \
 
 Each `report-42-43-44.json` gives the mean of the three per-seed results. Within a seed, every test question has equal weight. We report F1 and BLEU-1 on LoCoMo, F1 on HotpotQA and NarrativeQA, and mean online tokens per question on all three benchmarks.
 
+The report warns about missing results and counts only paired questions. Token averages use recorded calls and omit questions with no usage data. Missing calls can understate token consumption.
+
 ## Acknowledgements
 
 We thank the [GAM authors](https://github.com/VectorSpaceLab/general-agentic-memory) for releasing their memory search framework, retrieval tools, and evaluation scripts.

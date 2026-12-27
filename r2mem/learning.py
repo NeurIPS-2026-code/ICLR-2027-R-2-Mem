@@ -1,4 +1,6 @@
 import json
+import math
+import warnings
 
 from .common import (
     MODULES,
@@ -11,20 +13,6 @@ from .common import (
     seed_for,
 )
 
-DIMENSIONS = {
-    "Planning": {
-        "Info Needs Coverage",
-        "Info Needs Non-Redundancy",
-        "Tool–Info Alignment",
-        "Planning Efficiency",
-    },
-    "Reflection": {
-        "Sufficiency Judgment Accuracy",
-        "Minimal Sufficiency Recognition",
-        "Follow-up Query Quality",
-        "Answer Completeness Awareness",
-    },
-}
 ROLES = read(ROOT / "prompts" / "learner_roles.json")
 FIELDS = schema("thinking", "summary", "situation", "experience")
 
@@ -50,28 +38,6 @@ def evaluation_messages(question, references, prediction, trace):
     ]
 
 
-def validate(rows, n):
-    index = {}
-    for row in rows:
-        i, name = row["step"], row["module"]
-        scores = {
-            k.replace("--", "–").replace("Tool-Info", "Tool–Info"): v
-            for k, v in row["rubrics"].items()
-        }
-        if type(i) is not int or not 0 <= i < n or (i, name) in index:
-            raise ValueError("Invalid or duplicate step")
-        if set(scores) != DIMENSIONS[name] or any(
-            type(v) is not int or not 0 <= v <= 3 for v in scores.values()
-        ):
-            raise ValueError("Invalid rubric")
-        if not row["reason and advice"].strip():
-            raise ValueError("Missing diagnosis")
-        index[i, name] = dict(row, rubrics=scores)
-    if len(index) != 2 * n:
-        raise ValueError("Missing module")
-    return [index[i, m] for i in range(n) for m in MODULES]
-
-
 def evaluate(judge, messages, n):
     for _ in range(8):
         out = judge(
@@ -83,11 +49,14 @@ def evaluate(judge, messages, n):
         choice = out.choices[0]
         if choice.finish_reason == "stop":
             try:
-                scores = validate(json.loads(choice.message.content)["results"], n)
-                return {"results": scores, "model": out.model}
-            except (TypeError, ValueError, KeyError, AttributeError):
+                scores = json.loads(choice.message.content)["results"]
+            except (TypeError, ValueError, KeyError):
                 continue
-    raise RuntimeError("No valid complete evaluation after eight attempts")
+            if isinstance(scores, list):
+                if len(scores) < n * len(MODULES):
+                    warnings.warn(f"Using {len(scores)} returned grades for {n} steps")
+                return {"results": scores, "model": out.model}
+    raise RuntimeError("No readable evaluation after eight attempts")
 
 
 def example(question, trace, grade):
@@ -102,7 +71,7 @@ def example(question, trace, grade):
         notes = step["temp_memory"]["content"]
         info = f'"temp_memory": {notes}\n"decision": {step["decision"]}'
         key = condition(question, notes)
-    return key, {"question": question, "info": info, "reason": grade["reason and advice"]}
+    return key, {"question": question, "info": info, "reason": grade.get("reason and advice") or ""}
 
 
 def distill(model, template, inputs, seed, rewrite):
@@ -140,11 +109,27 @@ def distill(model, template, inputs, seed, rewrite):
 
 def learn(model, seed, qid, question, trace, grades):
     items = []
-    for grade in validate(grades, len(trace)):
-        total = sum(grade["rubrics"].values())
+    seen = set()
+    for grade in grades:
+        if not isinstance(grade, dict):
+            warnings.warn(f"{qid} skipped unreadable grade")
+            continue
+        i, module, scores = grade.get("step"), grade.get("module"), grade.get("rubrics")
+        if (
+            type(i) is not int
+            or not 0 <= i < len(trace)
+            or module not in MODULES
+            or (i, module) in seen
+            or not isinstance(scores, dict)
+            or not scores
+            or not all(type(x) in (int, float) and math.isfinite(x) for x in scores.values())
+        ):
+            warnings.warn(f"{qid} skipped unusable or duplicate grade for step {i} {module}")
+            continue
+        seen.add((i, module))
+        total = sum(scores.values())
         if 5 < total < 10:
             continue
-        i, module = grade["step"], grade["module"]
         key, inputs = example(question, trace, grade)
         quality = "positive" if total >= 10 else "corrective"
         template = f"learn_{module.lower()}_{quality}"

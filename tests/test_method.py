@@ -72,11 +72,11 @@ def grades():
         dict(
             module=k,
             step=i,
-            rubrics={d: score for d in learning.DIMENSIONS[k]},
+            rubrics={f"criterion {d}": score for d in range(4)},
             **{"reason and advice": "verify the link"},
         )
         for i, score in enumerate([3, 1])
-        for k in learning.DIMENSIONS
+        for k in learning.MODULES
     ]
 
 
@@ -126,7 +126,7 @@ class Protocol(unittest.TestCase):
     def test_learning(self):
         messages = learning.evaluation_messages("who", ["reference"], "prediction", TRACE)
         self.assertIn("(step 1)", messages[1]["content"])
-        judge = Stub({"results": grades()[:-1]}, {"results": grades()})
+        judge = Stub("invalid", {"results": grades()})
         result = learning.evaluate(judge, messages, 2)
         self.assertEqual(len(judge.requests), 2)
         self.assertNotIn("extra_body", judge.requests[0][1])
@@ -155,6 +155,20 @@ class Protocol(unittest.TestCase):
         middle = [dict(g, rubrics={d: 2 for d in g["rubrics"]}) for g in grades()]
         self.assertEqual(learning.learn(Stub(), 42, "q", "who", TRACE, middle), [])
 
+    def test_partial_grades(self):
+        grade = {"module": "Reflection", "step": 1, "rubrics": {"custom": 2.5}}
+        judge = Stub({"results": [grade]})
+        with self.assertWarnsRegex(UserWarning, "returned grades"):
+            result = learning.evaluate(judge, [], 2)
+        self.assertEqual(len(judge.requests), 1)
+        reply = {"thinking": "ok", "summary": "note", "situation": "s", "experience": "rule"}
+        model = Stub(reply, reply)
+        with self.assertWarnsRegex(UserWarning, "skipped"):
+            items = learning.learn(model, 42, "q", "who", TRACE, [{}, *result["results"], grade])
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["score"], 2.5)
+        self.assertEqual(items[0]["module"], "Reflection")
+
     def test_usage(self):
         gen = Generator(Stub("invalid", {"situation": "owner"}), 0.3, 2048, seed=42, qid="q")
         gen.generate_single("q", schema=learning.schema("situation"))
@@ -164,7 +178,32 @@ class Protocol(unittest.TestCase):
         ]
         self.assertEqual(online_tokens({"calls": calls}), 26)
         calls[0]["total_tokens"] = None
-        self.assertIsNone(online_tokens({"calls": calls}))
+        self.assertEqual(online_tokens({"calls": calls}), 16)
+        self.assertEqual(online_tokens({"calls": [calls[2]]}), 6)
+        self.assertIsNone(online_tokens({"calls": [calls[0]]}))
+
+    def test_partial_report(self):
+        with TemporaryDirectory() as folder, redirect_stdout(StringIO()):
+            root = Path(folder)
+            rows = {q: {"category": c} for q, c in zip("sabcd", [1, 1, 1, 2, 3])}
+            for seed in (42, 43):
+                write(root / str(seed) / "split.json", {"source": ["s"], "test": list("abcd")})
+            for q in "abcd":
+                record = {"qid": q, "seed": 42, "checkpoint": "one", "f1": 10, "bleu1": 20}
+                if q == "a":
+                    record["calls"] = [{"role": "answer", "total_tokens": 8}]
+                if q != "c":
+                    write(root / f"42/baseline/{q}.json", record)
+                if q != "d":
+                    write(root / f"42/predictions/{q}.json", dict(record, f1=30))
+            with self.assertWarnsRegex(UserWarning, "missing"):
+                report(root, rows, [42, 43])
+            r = read(root / "report-42-43.json")
+            self.assertEqual(r["splits"]["42"]["overall"]["n"], 2)
+            self.assertEqual(r["splits"]["43"]["overall"]["n"], 0)
+            self.assertIsNone(r["summary"]["category_2"]["f1"]["gam"]["mean"])
+            self.assertEqual(r["summary"]["overall"]["tokens"]["gam"]["mean"], 8)
+            self.assertEqual(r["summary"]["overall"]["f1"]["r2mem"]["mean"], 30)
 
     def test_paired_report(self):
         with TemporaryDirectory() as folder, redirect_stdout(StringIO()):
