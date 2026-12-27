@@ -14,7 +14,7 @@ from r2mem.bank import Bank, collect
 from r2mem.client import Generator
 from r2mem.common import read, seed_for, write
 from r2mem.gam_adapter import Documents, connect
-from r2mem.report import report
+from r2mem.report import online_tokens, report
 
 ROOT = Path(os.environ.get("GAM_ROOT", "../gam-ref"))
 PLAN = {
@@ -126,6 +126,8 @@ class Protocol(unittest.TestCase):
         judge = Stub({"results": grades()[:-1]}, {"results": grades()})
         result = learning.evaluate(judge, messages, 2)
         self.assertEqual(len(judge.requests), 2)
+        self.assertNotIn("extra_body", judge.requests[0][1])
+        self.assertEqual(judge.requests[0][1]["max_completion_tokens"], 4096)
         self.assertEqual(set(result), {"results", "model"})
         replies = [
             {
@@ -150,19 +152,37 @@ class Protocol(unittest.TestCase):
         middle = [dict(g, rubrics={d: 2 for d in g["rubrics"]}) for g in grades()]
         self.assertEqual(learning.learn(Stub(), 42, "q", "who", TRACE, middle), [])
 
+    def test_usage(self):
+        gen = Generator(Stub("invalid", {"situation": "owner"}), 0.3, 2048, seed=42, qid="q")
+        gen.generate_single("q", schema=learning.schema("situation"))
+        calls = gen.calls + [
+            {"role": "answer", "prompt_tokens": 4, "completion_tokens": 2},
+            {"role": "memory", "total_tokens": 500},
+        ]
+        self.assertEqual(online_tokens({"calls": calls}), 26)
+        calls[0]["total_tokens"] = None
+        self.assertIsNone(online_tokens({"calls": calls}))
+
     def test_paired_report(self):
         with TemporaryDirectory() as folder, redirect_stdout(StringIO()):
             root = Path(folder)
-            record = {"qid": "q", "checkpoint": "one", "iterations": 1, "tokens": 80}
+            record = {"qid": "q", "checkpoint": "one"}
             write(root / "baseline/q.json", dict(record, seed=None, f1=10))
             for i in (42, 43, 44):
                 write(root / str(i) / "split.json", {"source": ["source"], "test": ["q"]})
-                write(root / str(i) / "predictions/q.json", dict(record, seed=i, f1=i))
+                calls = [
+                    {"role": "research", "total_tokens": i},
+                    {"role": "answer", "total_tokens": 7},
+                ]
+                write(root / str(i) / "predictions/q.json", dict(record, seed=i, f1=i, calls=calls))
             rows = {"q": {}, "source": {}}
             report(root, rows, [42, 43, 44])
             r = read(root / "report-42-43-44.json")
-            self.assertEqual(set(r["summary"]["overall"]), {"f1"})
-            self.assertEqual(set(r["splits"]["42"]["overall"]), {"n", "f1"})
+            self.assertEqual(set(r["summary"]["overall"]), {"f1", "tokens"})
+            self.assertEqual(set(r["splits"]["42"]["overall"]), {"n", "f1", "tokens"})
+            self.assertEqual(
+                r["summary"]["overall"]["tokens"], {"gam": {"mean": None}, "r2mem": {"mean": 50}}
+            )
             self.assertEqual(
                 r["summary"]["overall"]["f1"], {"gam": {"mean": 10}, "r2mem": {"mean": 43}}
             )
@@ -176,7 +196,11 @@ class Protocol(unittest.TestCase):
             rows = {f"q{i}": {"category": i} for i in range(1, 5)}
             write(root / "42/split.json", {"source": ["source"], "test": list(rows)})
             for q, row in rows.items():
-                record = {"qid": q, "checkpoint": "one", "iterations": 1, "bleu1": 20}
+                calls = [
+                    {"role": "research", "total_tokens": row["category"] * 10},
+                    {"role": "answer", "total_tokens": 2},
+                ]
+                record = {"qid": q, "checkpoint": "one", "calls": calls, "bleu1": 20}
                 write(root / f"baseline/{q}.json", dict(record, seed=None, f1=10))
                 write(root / f"42/predictions/{q}.json", dict(record, seed=42, f1=row["category"]))
             report(root, dict(rows, source={"category": 1}), [42])
@@ -185,16 +209,19 @@ class Protocol(unittest.TestCase):
             self.assertEqual(list(data["summary"]), scopes)
             self.assertEqual(list(data["splits"]["42"]), scopes)
             self.assertEqual(data["summary"]["overall"]["f1"]["r2mem"]["mean"], 2.5)
+            self.assertEqual(data["summary"]["overall"]["tokens"]["r2mem"]["mean"], 27)
+            self.assertEqual(data["summary"]["category_4"]["tokens"]["gam"]["mean"], 42)
             lines = output.getvalue().splitlines()
             self.assertEqual(len(lines), 6)
             self.assertEqual(
-                " ".join(lines[0].split()), "Scope GAM F1 R²-Mem F1 GAM BLEU-1 R²-Mem BLEU-1"
+                " ".join(lines[0].split()),
+                "Scope GAM F1 R²-Mem F1 GAM BLEU-1 R²-Mem BLEU-1 GAM tokens/query R²-Mem tokens/query",
             )
             for line, scope in zip(lines[1:], scopes):
                 self.assertTrue(line.startswith(scope.replace("_", " ").capitalize()))
-                self.assertEqual(set(data["summary"][scope]), {"f1", "bleu1"})
-                self.assertEqual(set(data["splits"]["42"][scope]), {"n", "f1", "bleu1"})
-                for metric in ("f1", "bleu1"):
+                self.assertEqual(set(data["summary"][scope]), {"f1", "bleu1", "tokens"})
+                self.assertEqual(set(data["splits"]["42"][scope]), {"n", "f1", "bleu1", "tokens"})
+                for metric in ("f1", "bleu1", "tokens"):
                     self.assertEqual(set(data["splits"]["42"][scope][metric]), {"gam", "r2mem"})
                     self.assertEqual(set(data["summary"][scope][metric]), {"gam", "r2mem"})
 

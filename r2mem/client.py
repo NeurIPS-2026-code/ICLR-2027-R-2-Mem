@@ -10,10 +10,10 @@ def endpoint(model, url=None):
     from openai import OpenAI
 
     if url is None:
-        url = "https://api.deepseek.com"
-        key = os.environ.get("DEEPSEEK_API_KEY")
+        url = "https://api.openai.com/v1"
+        key = os.environ.get("OPENAI_API_KEY")
         if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
-            raise ValueError("Set DEEPSEEK_API_KEY in the environment")
+            raise ValueError("Set OPENAI_API_KEY in the environment")
     else:
         address = urlsplit(url)
         if address.username or address.password or address.query or address.fragment:
@@ -80,6 +80,8 @@ class Generator:
                     seed_for(self.seed, f"{self.qid}/{self.role}/{self.count}") + attempt - 1
                 )
             out = self.model([{"role": "user", "content": text}], **params)
+            response = out.model_dump()
+            usage = response.get("usage") or {}
             choice = out.choices[0]
             content = (choice.message.content or "").split("</think>")[-1]
             obj = None
@@ -91,6 +93,9 @@ class Generator:
             self.calls.append(
                 {
                     "role": self.role,
+                    "prompt_tokens": usage.get("prompt_tokens"),
+                    "completion_tokens": usage.get("completion_tokens"),
+                    "total_tokens": usage.get("total_tokens"),
                     "finish_reason": choice.finish_reason,
                     "warning": bool(schema and not obj) or choice.finish_reason == "length",
                 }
@@ -100,5 +105,5 @@ class Generator:
                 and isinstance(obj.get("situation"), str)
                 and obj["situation"].strip()
             ):
-                return {"text": content, "json": obj, "response": out.model_dump()}
+                return {"text": content, "json": obj, "response": response}
         raise RuntimeError("Invalid situation")

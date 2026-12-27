@@ -3,7 +3,32 @@ from statistics import mean
 from .common import read, write
 
 METHODS = {"gam": "GAM", "r2mem": "R²-Mem"}
-METRICS = {"f1": "F1", "bleu1": "BLEU-1"}
+METRICS = {"f1": "F1", "bleu1": "BLEU-1", "tokens": "tokens/query"}
+
+
+def online_tokens(record):
+    calls = record.get("calls") or []
+    if not {"research", "answer"} <= {c["role"] for c in calls}:
+        return None
+    total = 0
+    for call in calls:
+        if call["role"] not in ("research", "answer"):
+            continue
+        count = call.get("total_tokens")
+        if count is None:
+            parts = (call.get("prompt_tokens"), call.get("completion_tokens"))
+            if not all(type(n) is int and n >= 0 for n in parts):
+                return None
+            count = sum(parts)
+        if type(count) is not int or count < 0:
+            return None
+        total += count
+    return total
+
+
+def complete_mean(values):
+    values = list(values)
+    return None if None in values else mean(values)
 
 
 def format_summary(summary):
@@ -17,7 +42,8 @@ def format_summary(summary):
     rows = []
     for scope, results in summary.items():
         label = scope.replace("_", " ").capitalize()
-        rows.append([label] + [f"{results[k][m]['mean']:.3f}" for k, m, _ in columns])
+        values = [results[k][m]["mean"] for k, m, _ in columns]
+        rows.append([label] + ["N/A" if x is None else f"{x:.3f}" for x in values])
     widths = [max(map(len, col)) for col in zip(header, *rows)]
     return "\n".join(
         "  ".join(
@@ -29,7 +55,7 @@ def format_summary(summary):
 
 def report(root, rows, seeds):
     groups = {}
-    metrics = ["f1"]
+    metrics = ["f1", "tokens"]
     if any("category" in r for r in rows.values()):
         groups.update({f"category_{i}": i for i in range(1, 5)})
         metrics = list(METRICS)
@@ -54,6 +80,8 @@ def report(root, rows, seeds):
                 or b["seed"] != seed
             ):
                 raise ValueError(f"Unpaired result for {q}")
+            for result in (a, b):
+                result["tokens"] = online_tokens(result)
             pairs[q] = a, b
         scores[seed] = {}
         for scope, category in groups.items():
@@ -65,8 +93,8 @@ def report(root, rows, seeds):
             values = {"n": len(selected)}
             for k in metrics:
                 values[k] = {
-                    "gam": mean(a[k] for a, b in selected),
-                    "r2mem": mean(b[k] for a, b in selected),
+                    "gam": complete_mean(a[k] for a, b in selected),
+                    "r2mem": complete_mean(b[k] for a, b in selected),
                 }
             scores[seed][scope] = values
     summary = {}
@@ -74,7 +102,7 @@ def report(root, rows, seeds):
         summary[scope] = {}
         for k in metrics:
             stats = {
-                method: {"mean": mean(scores[s][scope][k][method] for s in seeds)}
+                method: {"mean": complete_mean(scores[s][scope][k][method] for s in seeds)}
                 for method in METHODS
             }
             summary[scope][k] = stats

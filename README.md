@@ -5,7 +5,7 @@ R²-Mem learns reusable search rules from evaluated memory-search trajectories. 
 ## Method
 
 1. **Collect trajectories.** Run GAM once per backbone and dataset setting. Save each question's plan, integrated notes, reflection decisions and prediction. For each split, reserve the source questions for experience construction.
-2. **Evaluate.** DeepSeek Flash sees the source question, reference answers, prediction and complete trajectory. Each step receives four Planning and four Reflection scores, each from 0 to 3. Each module is assessed separately.
+2. **Evaluate.** The offline evaluator defaults to GPT-4o. It sees the source question, reference answers, prediction and complete trajectory. Each step receives four Planning and four Reflection scores, each from 0 to 3. Each module is assessed separately.
 3. **Learn.** Keep module scores of 0–5 for corrective rules and 10–12 for positive rules. For each retained example the target Qwen model makes two calls. Keep the summary and situation from the first call and the actionable IF–THEN rule from the second. Both calls receive the evaluator's diagnosis.
 4. **Retrieve.** Planning uses the current request as its condition. Reflection uses the original question and current notes. Encode `(situation)condition` with BGE-M3, normalize the vectors, and select three rules by exact inner product within the corresponding module. Only the selected rules enter the decision prompts.
 5. **Answer.** Plan, retrieve pages and integrate evidence, then check sufficiency. If needed, generate a follow-up request. Stop after at most three rounds. Answer from the last notes. Held-out reference answers are used for scoring and never enter the online agent.
@@ -49,7 +49,7 @@ The default client uses this service for memory construction, learning and infer
 
 If all memory snapshots for the setting already exist in the same output directory, you can stop the 7B service and omit `--memory-url` when running another backbone.
 
-Set `DEEPSEEK_API_KEY` through the client environment or a secret manager. Only offline evaluation requires this key. It sends source trajectories and source answers to DeepSeek and incurs API charges. The experiment used `deepseek-flash` with thinking disabled. If the provider uses a different identifier, set `--judge` explicitly and record the change. Use `VLLM_API_KEY` only for an authenticated local service.
+Set `OPENAI_API_KEY` through the client environment or a secret manager. Only offline evaluation requires this key. It sends source trajectories and source answers to the OpenAI API and incurs API charges. The default judge is `gpt-4o`. Record any override of `--judge` and use a fresh output directory when changing judges. Use `VLLM_API_KEY` only for an authenticated local service.
 
 ## Reproduction
 
@@ -85,6 +85,7 @@ Use `--stage prepare` for a data check without inference. To run stages separate
 - `outputs/<setting>/memory/` contains document snapshots and indexes shared across backbones. LoCoMo uses one page per session. HotpotQA and NarrativeQA use 2,048-token pages with o200k_base and BGE-M3 respectively.
 - `outputs/<setting>/<model>/baseline/` holds one GAM result per question. Each seed subdirectory holds split IDs, source digests, grades, distilled items, a frozen bank and held-out predictions. Keep these local because they contain source material.
 - `report-42-43-44.json` compares GAM and R²-Mem. LoCoMo reports F1 and BLEU-1 for Categories 1–4 followed by Overall. HotpotQA and NarrativeQA report overall F1. F1 and BLEU-1 use a 0–100 scale. Each split is question-weighted, followed by the equal-weight mean across splits. The splits overlap.
+- Both methods report mean online tokens per held-out question for each scope. This includes input and output tokens from search, situation generation, answer generation and recorded generation retries. It excludes memory construction, embedding, offline grading and learning. Each prediction stores per-call usage. Incomplete usage gives `N/A` in the table and `null` in JSON for the affected mean. Avoid adding totals across overlapping splits.
 
 | Stage | Temperature | Output token cap |
 |---|---:|---:|

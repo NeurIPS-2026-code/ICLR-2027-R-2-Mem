@@ -142,7 +142,7 @@ def main():
     cli.add_argument("--memory-url")
     cli.add_argument("--tokenizer")
     cli.add_argument("--embedding", default="BAAI/bge-m3")
-    cli.add_argument("--judge", default="deepseek-flash")
+    cli.add_argument("--judge", default="gpt-4o")
     cli.add_argument(
         "--seeds", nargs="+", type=int, choices=list(data.SOURCES), default=list(data.SOURCES)
     )

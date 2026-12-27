@@ -68,8 +68,7 @@ def evaluate(judge, messages, n):
         out = judge(
             messages,
             temperature=0.2,
-            max_tokens=4096,
-            extra_body={"thinking": {"type": "disabled"}},
+            max_completion_tokens=4096,
             response_format={"type": "json_object"},
         )
         choice = out.choices[0]
