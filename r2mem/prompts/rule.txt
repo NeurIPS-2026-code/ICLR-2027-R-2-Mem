@@ -1,0 +1,6 @@
+The IF clause must identify the observable condition that makes the recommended action necessary.
+Avoid describing only the topic or question type.
+The THEN clause must specify a concrete action that addresses that condition.
+For corrective experience, recommend the action that should have been taken according to the evaluator's diagnosis.
+Do not reproduce the criticized behavior.
+Ensure the rule remains applicable to structurally similar problems with different entities and topics.

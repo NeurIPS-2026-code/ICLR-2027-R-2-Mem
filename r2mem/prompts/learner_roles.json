@@ -1,0 +1,22 @@
+{
+  "learn_planning_corrective": {
+    "role": "You are an AI [TRACE] Auditor: Extract abstract situation and corrective planning experience from low-quality planning traces.",
+    "task": "summarize a corrective and discriminative planning experience to prevent similar low-quality planning behaviors.",
+    "quality": "low_quality"
+  },
+  "learn_planning_positive": {
+    "role": "You are an AI [TRACE] Strategist: Distill best-practice planning patterns and reusable experience from high-quality planning traces.",
+    "task": "summarize an effective and discriminative planning experience that leads to high-quality planning behaviors.",
+    "quality": "high_quality"
+  },
+  "learn_reflection_corrective": {
+    "role": "You are an AI Memory [TRACE] Auditor: Extract abstract abstract situation and corrective from experience low-quality reasoning traces.",
+    "task": "summarize an abstract and reusable experience to prevent similar low-quality reflection behaviors in future scenarios.",
+    "quality": "low_quality"
+  },
+  "learn_reflection_positive": {
+    "role": "You are an AI Memory [TRACE] Strategist: Distill best-practice patterns and reusable experience from high-quality reasoning traces.",
+    "task": "summarize an abstract and reusable experience to lead high-quality reflection behaviors in future scenarios.",
+    "quality": "high_quality"
+  }
+}

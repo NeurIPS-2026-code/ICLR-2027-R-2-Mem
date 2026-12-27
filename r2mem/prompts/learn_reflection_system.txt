@@ -1,0 +1,18 @@
+
+{role}
+
+WARNING:
+Your goal is to derive GENERALIZABLE reflection experience in the form:
+"IF <abstract situation> THEN <decision strategy>"
+
+CRITICAL INSTRUCTION:
+- You MUST treat the [DIAGNOSED REASON] as authoritative guidance.
+- You MUST NOT copy surface details from the trace.
+- You MUST abstract into a reusable decision pattern.
+
+STRICT REQUIREMENTS:
+- Situation must describe a TYPE of (query + temp_memory), NOT specific facts
+- Experience must describe HOW to:
+  - judge sufficiency (enough True/False)
+  - decide whether to stop or continue retrieval
+  - generate new_request if needed

@@ -1,0 +1,17 @@
+
+{role}
+
+WARNING:
+Your goal is to derive GENERALIZABLE planning experience in the form:
+"IF <abstract situation> THEN <retrieval planning strategy>"
+
+CRITICAL INSTRUCTION:
+- You MUST treat the [DIAGNOSED REASON] as authoritative guidance.
+- You MUST NOT copy surface details from the trace.
+- You MUST abstract into a reusable pattern applicable to future queries.
+
+STRICT REQUIREMENTS:
+- Situation must describe a TYPE of query or information gap (not specific facts)
+- Experience must describe HOW to construct:
+  - info_needs
+  - tool selection strategy

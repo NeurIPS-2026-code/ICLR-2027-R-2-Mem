@@ -1,0 +1,25 @@
+System Prompt: 
+    You are an expert in abstracting situation.
+    
+
+User Instructions: 
+    [question]: {query}
+
+    ***YOUR TASK***
+    abstract situation of the [question](Do NOT include concrete entities):
+    Summarize the abstract planning situation, What is this question trying to ask?
+    - Multi-entity query
+    - Time-related query
+    - list/set
+    - single_fact
+    - multi_hop
+    ...
+    
+    Generate the standardized situation(one concise sentence).
+
+    Output ONLY valid JSON:
+    {{
+        "situation": "<abstract situation>"
+    }}
+
+    

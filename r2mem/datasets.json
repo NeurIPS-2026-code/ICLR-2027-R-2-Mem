@@ -1,0 +1,68 @@
+[
+  {
+    "url": "https://huggingface.co/datasets/BytedTsinghua-SIA/hotpotqa/resolve/27275ff4fee67ac0acb6478e405e7ac07efbdc1a/eval_400.json",
+    "file": "data/hotpotqa/eval_400.json",
+    "sha256": "da11b9e4fa986476e0d29cffc4e079b0bf60b761e40dbe18fea182cd663dd9bb",
+    "size": 29652378
+  },
+  {
+    "url": "https://huggingface.co/datasets/BytedTsinghua-SIA/hotpotqa/resolve/27275ff4fee67ac0acb6478e405e7ac07efbdc1a/eval_1600.json",
+    "file": "data/hotpotqa/eval_1600.json",
+    "sha256": "1e103e0dfc05ad5326f6e105d22e047b70dc23149943395f9895cc73c29c681b",
+    "size": 118487493
+  },
+  {
+    "url": "https://huggingface.co/datasets/BytedTsinghua-SIA/hotpotqa/resolve/27275ff4fee67ac0acb6478e405e7ac07efbdc1a/eval_3200.json",
+    "file": "data/hotpotqa/eval_3200.json",
+    "sha256": "1a1c25b721ce303356aab899005fc17d8a90b8bb3624e9fbf4b97305dae948fe",
+    "size": 236959262
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00000-of-00008.parquet",
+    "file": "data/narrativeqa/test-00000-of-00008.parquet",
+    "sha256": "638fe830caab599fd40333b5c6783a83e12e431de35c9dde730d329596456f66",
+    "size": 8559262
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00001-of-00008.parquet",
+    "file": "data/narrativeqa/test-00001-of-00008.parquet",
+    "sha256": "51acc457d81b38e4cfb048436a239fe415aafa9c559577456720774c0cc5b407",
+    "size": 44507679
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00002-of-00008.parquet",
+    "file": "data/narrativeqa/test-00002-of-00008.parquet",
+    "sha256": "83f7672070ca24edb5a2844271cfbb18f351fc1fd84be945411a6814a13eb2e3",
+    "size": 101411128
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00003-of-00008.parquet",
+    "file": "data/narrativeqa/test-00003-of-00008.parquet",
+    "sha256": "2b305c1ac27799d710172855265ba665b8fc258430a97a7994d976414db03021",
+    "size": 221739348
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00004-of-00008.parquet",
+    "file": "data/narrativeqa/test-00004-of-00008.parquet",
+    "sha256": "c69949be3fe1d57f1171f929f18646eb99410784162b15632e778085a15abb79",
+    "size": 60842742
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00005-of-00008.parquet",
+    "file": "data/narrativeqa/test-00005-of-00008.parquet",
+    "sha256": "38b87f8c0a4f0dc139808693bd019e2d0eb3a193f0b52fd52977b20b61f793c4",
+    "size": 121182898
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00006-of-00008.parquet",
+    "file": "data/narrativeqa/test-00006-of-00008.parquet",
+    "sha256": "d0c894370b0cd1462582e89d39924a4e66db5caf69fa8d9ecc75e80284e7091a",
+    "size": 243201775
+  },
+  {
+    "url": "https://huggingface.co/datasets/deepmind/narrativeqa/resolve/2e643e7363944af1c33a652d1c87320d0871c4e4/data/test-00007-of-00008.parquet",
+    "file": "data/narrativeqa/test-00007-of-00008.parquet",
+    "sha256": "c9eddfda2441b23a7828886c3dad94986e693b989bf663a324c69c87870f2c3b",
+    "size": 58520238
+  }
+]

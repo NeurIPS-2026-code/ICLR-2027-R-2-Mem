@@ -1,0 +1,85 @@
+from statistics import mean
+
+from .common import read, write
+
+METHODS = {"gam": "GAM", "r2mem": "R²-Mem"}
+METRICS = {"f1": "F1", "bleu1": "BLEU-1"}
+
+
+def format_summary(summary):
+    columns = [
+        (metric, method, f"{name} {label}")
+        for metric, label in METRICS.items()
+        if metric in summary["overall"]
+        for method, name in METHODS.items()
+    ]
+    header = ["Scope"] + [title for _, _, title in columns]
+    rows = []
+    for scope, results in summary.items():
+        label = scope.replace("_", " ").capitalize()
+        rows.append([label] + [f"{results[k][m]['mean']:.3f}" for k, m, _ in columns])
+    widths = [max(map(len, col)) for col in zip(header, *rows)]
+    return "\n".join(
+        "  ".join(
+            cell.rjust(w) if i else cell.ljust(w) for i, (cell, w) in enumerate(zip(row, widths))
+        )
+        for row in [header, *rows]
+    )
+
+
+def report(root, rows, seeds):
+    groups = {}
+    metrics = ["f1"]
+    if any("category" in r for r in rows.values()):
+        groups.update({f"category_{i}": i for i in range(1, 5)})
+        metrics = list(METRICS)
+    groups["overall"] = None
+    scores = {}
+    for seed in seeds:
+        folder = root / str(seed)
+        split = read(folder / "split.json")
+        source, ids = split["source"], split["test"]
+        if not source or not ids or len(set(source + ids)) != len(source) + len(ids):
+            raise ValueError("Empty, overlapping or duplicate source/test IDs")
+        if not set(source + ids) <= rows.keys():
+            raise ValueError("Unknown question IDs")
+        pairs = {}
+        for q in ids:
+            a, b = read(root / "baseline" / f"{q}.json"), read(folder / "predictions" / f"{q}.json")
+            if (
+                a["qid"] != q
+                or b["qid"] != q
+                or a["checkpoint"] != b["checkpoint"]
+                or a["seed"] is not None
+                or b["seed"] != seed
+            ):
+                raise ValueError(f"Unpaired result for {q}")
+            pairs[q] = a, b
+        scores[seed] = {}
+        for scope, category in groups.items():
+            selected = [
+                pair
+                for q, pair in pairs.items()
+                if category is None or rows[q]["category"] == category
+            ]
+            values = {"n": len(selected)}
+            for k in metrics:
+                values[k] = {
+                    "gam": mean(a[k] for a, b in selected),
+                    "r2mem": mean(b[k] for a, b in selected),
+                }
+            scores[seed][scope] = values
+    summary = {}
+    for scope in groups:
+        summary[scope] = {}
+        for k in metrics:
+            stats = {
+                method: {"mean": mean(scores[s][scope][k][method] for s in seeds)}
+                for method in METHODS
+            }
+            summary[scope][k] = stats
+    print(format_summary(summary))
+    write(
+        root / ("report-" + "-".join(map(str, seeds)) + ".json"),
+        {"splits": scores, "summary": summary},
+    )

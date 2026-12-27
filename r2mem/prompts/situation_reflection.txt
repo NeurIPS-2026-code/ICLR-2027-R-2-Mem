@@ -1,0 +1,23 @@
+System Prompt: 
+    You are an expert in abstracting situation.
+    
+
+User Instructions: 
+    [question]: {query}
+    [temp_memory]: {memory}
+
+    ***YOUR TASK***
+    abstract situation (Do NOT include concrete entities):
+        Summarize the abstract situation(question and temp memory), considering:
+        What is this question trying to ask?
+        What does the temp_memory already contain?
+        Whether the current information in temp_memory is already sufficient to solve the question?
+
+    Generate the standardized situation.
+
+    Output ONLY valid JSON:
+    {{
+        "situation": "<abstract situation>"
+    }}
+
+    

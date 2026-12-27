@@ -1,317 +1,96 @@
-# 🧠 R²-Mem: Reflective Experience for Memory Search
-## 📄 Abstract
-Deep search has recently emerged as a promising paradigm for enabling agents to retrieve fine-grained historical information without heavy memory pre-managed. However, existing deep search agents for memory system repeat past error behaviors because they fail to learn from the prior high- and low-quality search trajectories. To address this limitation, we propose R²-Mem, a reflective experience framework for memory search systems. In the offline stage, a Rubric-guided Evaluator scores low- and high-quality steps in historical trajectories, and a self-Reflection Learner distills the corresponding abstract experience. During the online inference, the retrieved experience will guide future search actions to avoid repeated mistakes and maintain high-quality behaviors. Extensive experiments demonstrate that R²-Mem consistently improves both effectiveness and efficiency over strong baselines, improving F1 scores by up to 22.6%, while reducing token consumption by 12.9% and search iterations by 20.2%. These results verify that R²-Mem provides a RL-free and low-cost solution for self-improving LLM agents.
+# R²-Mem
 
-code will update later...
-The tutorial will be updated later...
+R²-Mem learns reusable search rules from evaluated memory-search trajectories. The same prompts and retrieval procedure run on LoCoMo, HotpotQA and NarrativeQA.
 
+## Method
 
-## Framework Overview
-![pipeline](assets/pipeline.png)
+1. **Collect trajectories.** Run GAM once per backbone and dataset setting. Save each question's plan, integrated notes, reflection decisions and prediction. For each split, reserve the source questions for experience construction.
+2. **Evaluate.** DeepSeek Flash sees the source question, reference answers, prediction and complete trajectory. Each step receives four Planning and four Reflection scores, each from 0 to 3. Each module is assessed separately.
+3. **Learn.** Keep module scores of 0–5 for corrective rules and 10–12 for positive rules. For each retained example the target Qwen model makes two calls. Keep the summary and situation from the first call and the actionable IF–THEN rule from the second. Both calls receive the evaluator's diagnosis.
+4. **Retrieve.** Planning uses the current request as its condition. Reflection uses the original question and current notes. Encode `(situation)condition` with BGE-M3, normalize the vectors, and select three rules by exact inner product within the corresponding module. Only the selected rules enter the decision prompts.
+5. **Answer.** Plan, retrieve pages and integrate evidence, then check sufficiency. If needed, generate a follow-up request. Stop after at most three rounds. Answer from the last notes. Held-out reference answers are used for scoring and never enter the online agent.
 
+[Learning and evaluation](r2mem/learning.py) · [Experience retrieval](r2mem/bank.py) · [Search](r2mem/agent.py) · [Prompts](r2mem/prompts/) · [Splits](r2mem/data.py)
 
-# Project Structure
+## Setup
 
-```text
-R²-Mem/
-├── requirements.txt                          # Python dependencies
-│
-├── scripts/
-│   ├── download_data.sh                     # Download datasets
-│   ├── eval_hotpotqa.sh                     # ⚙️ run baseline GAM HotpotQA
-│   ├── eval_locomo.sh                       # ⚙️ run baseline GAM LoCoMo
-│   └── eval_narrativeqa.sh                  # ⚙️ run baseline GAM NarrativeQA
-│
-├── data/
-│   └── locomo/
-│       └── locomo10.json                    # 📚 LoCoMo datasets (Other datasets are too large, please download them yourself.)
-│
-├── gam/                                     # Baseline GAM framework
-│   │
-│   ├── agents/
-│   │   ├── memory_agent.py                  # Memory agent
-│   │   └── research_agent.py                # Research agent
-│   │
-│   ├── retriever/
-│   │   ├── bm25.py                          # Sparse BM25 retriever
-│   │   ├── dense_retriever.py               # Dense retriever
-│   │   └── index_retriever.py               # Retrieval index management
-│   │
-│   ├── generator/
-│   │   ├── openai_generator.py              # OpenAI API backend
-│   │   └── vllm_generator.py                # vLLM inference backend
-│   │
-│   ├── prompts/
-│   │   ├── memory_prompts.py                # Memory retrieval prompts
-│   │   └── research_prompts.py              # Research prompts
-│   │
-│   ├── config/
-│   │   ├── generator.py                     # Generator configuration
-│   │   └── retriever.py                     # Retriever configuration
-│   │
-│   └── schemas/
-│       ├── memory.py
-│       ├── page.py
-│       ├── result.py
-│       └── search.py
-│
-├── exp/                                     # R²-Mem framework
-│   │
-│   ├── self_reflection.py                   # Self-reflection and experience generation (✨Learner)
-│   ├── judge_model.py                       # Evaluator model (✨Evaluator)
-│   ├── evaluate_locomo.py                   # Compare results of R²-Mem and GAM on [LoCoMo]
-│   ├── evaluate_hotpotqa_narrativeqa.py     # Compare results of R²-Mem and GAM on [hotpotqa/narrativeqa]
-│   │
-│   ├── prompts/
-│   │   ├── self_reflection_prompts.py       # self-Reflection prompts
-│   │   ├── research_prompts_exp.py          # Experience-aware prompts
-│   │   └── research_agent_exp.py            # R²-Mem agent prompts
-│   │
-│   └── eval/
-│       ├── locomo.py                        # 😎 run R²-Mem LoCoMo evaluation with experience bank
-│       ├── research_agent_exp_main.py       # Main R²-Mem pipeline
-│       ├── experience_encoder.py            # Experience retrieval encoder
-│       │
-│       ├── datasets_test/
-│       │   ├── hotpotqa_exp.py              # HotpotQA with experience bank
-│       │   └── narrativeqa_exp.py           # NarrativeQA with experience bank
-│       │
-│       └── exp_scripts/
-│           ├── exp_hotpotqa.sh              # 😎 run R²-Mem HotpotQA evaluation script with experience bank
-│           └── exp_narrativeqa.sh           # 😎 run R²-Mem NarrativeQA evaluation script with experience bank
-│
-└── eval/
-    ├── hotpotqa_test.py                     # HotpotQA benchmark test
-    ├── locomo_test.py                       # LoCoMo benchmark test
-    └── narrativeqa_test.py                  # NarrativeQA benchmark test
-```
-
-
-
-
-
-
-
-
-
-# Environment Setup
-## 1. Download Models
-
-Please download the following models and place them in your own local paths:
-at least:
-- Qwen2.5-7B-Instruct
-- BAAI/bge-m3
-
----
-
-## 2. Install Dependencies
+Use Linux, Python 3.12 and JDK 21. Set `JAVA_HOME` to the JDK and put its `bin` directory on `PATH`. Run commands from this directory. Keep the client environment active because the Lucene indexer invokes `python`.
 
 ```bash
-pip install -r requirements.txt
-cd gam
-pip install -e ".[all]"
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+
+git clone --filter=blob:none --no-checkout https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search.git ../gam-ref
+git -C ../gam-ref sparse-checkout set gam eval data/locomo
+git -C ../gam-ref checkout --detach e0fe67c7fd8549587a0e00566f02954eb618f26c
+
+python -m unittest discover -s tests -v
+python -m r2mem locomo --stage prepare
 ```
 
----
+The baseline follows the original [GAM authors' research implementation](https://github.com/VectorSpaceLab/general-agentic-memory/tree/main/research). The [pinned compatible checkout](https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search/tree/e0fe67c7fd8549587a0e00566f02954eb618f26c) supplies the memory agent, research loop, retrieval tools, dataset utilities, baseline answer prompts and metrics. The adapter checks the research agent's SHA-256. Use `--gam-root` for a different checkout location. The external experiment scripts are unused.
 
-# Launch vLLM Service
-Start the vLLM OpenAI-compatible API server:
+### Model service
+
+Use a separate GPU environment with vLLM supporting `structured_outputs` for JSON schemas and regex constraints. Start a local OpenAI-compatible service. For example, in a second terminal with vLLM installed, run
 
 ```bash
-python -m vllm.entrypoints.openai.api_server \
-    --model qwen2.5-7B-Instruct \
-    --served-model-name qwen2.5-7B-Instruct \
-    --trust-remote-code \
-    --gpu-memory-utilization 0.85 \
-    --max-model-len 32768 \
-    --port 8001
+vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --port 8000 \
+  --dtype float16 --max-model-len 32768 --generation-config vllm \
+  --enable-prefix-caching --enforce-eager
 ```
 
-This launches the learner model backend used in the self-reflection pipeline.
-
----
-
-# Step 1: Evaluate Baseline GAM
-
-Run the following script to obtain:
-(configure the following parameters)
-- memory retrieval traces
-- baseline GAM performance
+The default client uses this service for memory construction, learning and inference. For 3B or 14B, keep 7B on port 8000 and serve the chosen model on port 8001. Add the following options to each run, substituting the selected model name.
 
 ```bash
-export PYTHONPATH=$(pwd)
-bash scripts/eval_locomo.sh
+--model Qwen/Qwen2.5-3B-Instruct --url http://127.0.0.1:8001/v1 --memory-url http://127.0.0.1:8000/v1
 ```
 
----
+If all memory snapshots for the setting already exist in the same output directory, you can stop the 7B service and omit `--memory-url` when running another backbone.
 
-# Step 2: Run Self-Reflection and Build Experience Bank
+Set `DEEPSEEK_API_KEY` through the client environment or a secret manager. Only offline evaluation requires this key. It sends source trajectories and source answers to DeepSeek and incurs API charges. The experiment used `deepseek-flash` with thinking disabled. If the provider uses a different identifier, set `--judge` explicitly and record the change. Use `VLLM_API_KEY` only for an authenticated local service.
 
-Before running self-reflection, configure the following parameters in:
+## Reproduction
+
+Run the following commands in the client environment. The default seeds are 42, 43 and 44. Append `--seeds 42` to start with one split. A complete run can take substantial GPU time.
 
 ```bash
-exp/self_reflection.py
+python -m r2mem locomo
+python -m r2mem hotpotqa --length 56k
+python -m r2mem hotpotqa --length 224k
+python -m r2mem hotpotqa --length 448k
+python -m r2mem narrativeqa
 ```
 
-## Required Configurations
+| Dataset | Source per split | Test per split | Backbones |
+|---|---:|---:|---|
+| LoCoMo | 81 / 152 / 150 | 1,459 / 1,388 / 1,390 | 3B, 7B, 14B |
+| HotpotQA, each length | 25 | 103 | 3B, 7B |
+| NarrativeQA | 60 | 240 | 3B, 7B |
+| HotpotQA, expanded, each length | 50 | 206 | 3B, 7B |
+| NarrativeQA, expanded | 120 | 480 | 3B, 7B |
 
-### Embedding Model
+- **LoCoMo** uses the checkout's `locomo10.json`. Exclude category 5. The source conversation is conv-30, conv-26 or conv-47 respectively. All other conversations form the test set.
+- **HotpotQA** uses the same 128 MemAgent questions with 400, 1,600 or 3,200 documents. Stratify source sampling by the model's GAM F1 at each length, grouping perfect, zero and partial scores. Test IDs may differ across models or lengths. The nominal lengths describe the external corpus. The model context is 32,768 tokens.
+- **NarrativeQA** uses the full story text from the eight test shards. Shuffle questions by seed and take the first 300 unique document–question pairs. The first 60 supply experience. A story can occur on both sides.
+- **Expanded runs** use `--double` on HotpotQA and NarrativeQA. The NarrativeQA extension adds 60 source and 240 test questions. The HotpotQA extension samples 128 additional [validation questions](https://huggingface.co/datasets/hotpotqa/hotpot_qa/tree/1908d6afbbead072334abe2965f91bd2709910ab/distractor) matched by type and yes/no status, then augments each original ten-document context with shuffled distractors. This is a custom extension.
 
-```python
-bge_model_path
-```
+[Dataset URLs and checksums](r2mem/datasets.json) pin the question files and test shards. They download into `cache/data/` on first use. The expanded HotpotQA file is pinned in [data.py](r2mem/data.py). Follow the upstream data terms. The first model run also needs access to the Qwen tokenizer, BGE-M3 and the o200k_base vocabulary.
 
-Set this to your local BGE-M3 model path.
+## Stages and outputs
 
----
+Use `--stage prepare` for a data check without inference. To run stages separately, use `baseline`, `learn`, `test`, then `report` with identical dataset, model and seed options. The default `all` runs the pipeline through reporting. Rerun the same command to resume. Keep one writer per output setting. Select a fresh `--output` directory when changing code, prompts or checkpoints.
 
-### Evaluator API
+- `outputs/<setting>/memory/` contains document snapshots and indexes shared across backbones. LoCoMo uses one page per session. HotpotQA and NarrativeQA use 2,048-token pages with o200k_base and BGE-M3 respectively.
+- `outputs/<setting>/<model>/baseline/` holds one GAM result per question. Each seed subdirectory holds split IDs, source digests, grades, distilled items, a frozen bank and held-out predictions. Keep these local because they contain source material.
+- `report-42-43-44.json` compares GAM and R²-Mem. LoCoMo reports F1 and BLEU-1 for Categories 1–4 followed by Overall. HotpotQA and NarrativeQA report overall F1. F1 and BLEU-1 use a 0–100 scale. Each split is question-weighted, followed by the equal-weight mean across splits. The splits overlap.
 
-Configure either:
+| Stage | Temperature | Output token cap |
+|---|---:|---:|
+| GAM search / answer | 0 | 2,048 / 128 |
+| Evaluator | 0.2 | 4,096 |
+| Learner | 0.3 | 1,024 |
+| R²-Mem search / answer | 0.3 | 2,048 / 256 |
 
-```python
-GPT_API_key
-```
-
-or
-
-```python
-DEEPSEEK_API_key
-```
-
-This evaluator API can be any third-party OpenAI-compatible interface.
-
----
-
-### Learner (vLLM) Parameters
-
-Configure the vLLM-related settings:
-
-```python
-base_url
-model_name
-port
-```
-
----
-
-### Experience Bank Path
-
-```python
-expbank_path
-```
-
-Set the directory where you want to store the generated experience bank.
-
----
-
-## Run Self-Reflection
-
-```bash
-python exp/self_reflection.py
-```
-
-This step will:
-
-- analyze GAM traces
-- perform self-reflection
-- generate reusable experiences
-- build the experience bank
-
----
-
-# Step 3: Evaluate R²-Mem with Experience Bank
-
-Modify the following file:
-
-```bash
-exp/eval/research_agent_exp_main.py and exp/eval/experience_encoder.py
-```
-
-## Required Modifications
-
-### Experience Bank Path
-
-```python
-exp_bank_path
-```
-
-### Model Size
-
-```python
-model_size
-```
-
-### Experience Encoder 
-
-```python
-_MODEL_PATH
-```
----
-
-# Step 4: Configure LoCoMo Evaluation
-
-Modify:
-
-```bash
-exp/eval/locomo.py
-```
-
-## Required Configurations
-
-### R²-Mem Results Path
-
-```python
-results_path
-```
-
-Path to store R²-Mem evaluation results.
-
----
-
-### GAM Results Path
-
-```python
-GAM_path
-```
-
-Path to the previously generated GAM baseline results.
-
----
-
-## Run LoCoMo Evaluation
-
-```bash
-python exp/eval/locomo.py
-```
-
----
-
-# Step 5: Compare R²-Mem and GAM Performance
-
-Run:
-
-```bash
-python exp/evaluate_locomo.py
-```
-
-This script evaluates and compares:
-
-- baseline GAM
-- R²-Mem enhanced agent
-
-on the LoCoMo benchmark.
-
----
-
-# Overall Pipeline
-
-```text
-1. Install dependencies
-2. Download models
-3. Launch vLLM
-4. Run baseline GAM evaluation
-5. Run self-reflection to build experience bank
-6. Run R²-Mem evaluation
-7. Compare R²-Mem and GAM results
-```
+The comparison measures the complete systems, including different answer prompts and decoding settings. Rebuilding memories, changing model revisions or changing the external judge can affect scores. Tests exercise the policy with scripted model outputs, the external search loop and FAISS. They require no API credentials.

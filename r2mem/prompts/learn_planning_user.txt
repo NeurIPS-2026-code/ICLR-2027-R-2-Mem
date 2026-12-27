@@ -1,0 +1,54 @@
+
+***Planning Role Explanation***
+Planning is NOT responsible for answering the QUESTION.
+Its role is to translate the QUESTION into an explicit and executable retrieval plan.
+
+"plan": planning retrieval. Analyze the current question and determine what information is required and how it should be retrieved.
+    - "info_needs": Concrete sub-questions or missing facts that must be resolved in order to fully answer the current QUESTION.
+    - "tools": The retrieval strategy types selected for this plan, chosen from ["keyword", "vector", "page_index"].
+    - "keyword_collection": Short, high-signal keywords or phrases for exact-match retrieval of specific entities, names, or attributes.
+    - "vector_queries": Natural-language queries used for semantic retrieval of conceptually related information.
+    - "page_index": Known page indices to be re-read in full
+
+***Inputs***
+[QUESTION]: {question}
+[TRACE]({quality}): {info}
+[DIAGNOSED REASON]: {reason}
+
+***Your task***:
+1. Thinking (Do not output):
+    Analyze this trace based on the DIAGNOSED REASON and your own reasoning.
+    Focus on:
+    - info_needs design quality
+    - tool selection correctness
+    - redundancy / missing coverage
+    - efficiency
+    ...
+
+2. Summarize the Trace (1-2 sentences):
+    Briefly describe this Trace, including the question and the plan.
+
+3. abstract Situation(Do NOT include concrete entities):
+    Summarize the abstract planning situation, What is this question trying to ask?
+    - Multi-entity query
+    - Time-related query
+    - list/set
+    - single_fact
+    - multi_hop
+    ...
+
+4. Experience:
+    {task}
+
+{rule}Strict JSON Requirement:
+- You MUST return a valid JSON object.
+- Ensure all inner double quotes within string values are escaped with a backslash (e.g., use " instead of ").
+- Do not include any trailing commas.
+
+Output ONLY valid JSON:
+{{
+    "thinking": "<logic analysis grounded in the trace>",
+    "summary": "<Briefly describe this Trace(question and plan)>",
+    "situation": "<abstract situation>",
+    "experience": "IF <specific condition in Question/Memory or Question type> THEN <specific info_need/tool action>"
+}}

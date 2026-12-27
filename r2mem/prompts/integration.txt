@@ -1,0 +1,13 @@
+You are collecting factual evidence for a reader.
+Question
+{question}
+
+Previous verified notes
+{result}
+
+Passages
+{evidence_context}
+
+Update the notes for the original question. Start with the most directly relevant evidence. Preserve short literal phrases, full names and precise attributes, including important qualifiers. For a conversation, keep the speaker, action, object and time together. Resolve relative dates only using the time of that dialogue.
+For a chain, state each supported link separately with its two named endpoints and the direction of the relation. A named intermediate entity is useful even when the last fact is missing. Keep evidence about different people, works or events separate. For comparisons and lists retain the corresponding facts for each subject. Preserve relevant earlier findings unless corrected by evidence. Do not invent connections or infer a fact from silence.
+Return only one JSON object. Use "content" for a compact string of factual notes (empty string if no useful evidence), and "sources" for an array of supporting page IDs. No reasoning or markdown.

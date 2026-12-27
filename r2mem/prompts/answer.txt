@@ -1,0 +1,9 @@
+Answer the question from the notes. Work out what kind of answer satisfies the entire question. Follow named links in the correct direction, including inverse relationships. Distinguish the entity being asked for from the intermediate clues that identify it. For a comparison give the requested choice or yes/no. Use the shortest complete phrase that answers the question, copying exact words where possible. For a list include all supported items. Keep qualifying words needed to distinguish the answer. For dates use day month year when known, otherwise only the supported precision. For duration give the number and unit. Output only the answer, without explanation.
+
+Notes
+{summary}
+
+Question
+{question}
+
+Answer
