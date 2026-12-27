@@ -20,7 +20,7 @@ R²-Mem/
 ├── r2mem/
 │   ├── __main__.py      # Run the pipeline or individual stages
 │   ├── data.py          # Load datasets and build splits
-│   ├── gam_adapter.py   # Build memory and collect GAM trajectories
+│   ├── gam_adapter.py   # Interface to the official GAM research package
 │   ├── learning.py      # Evaluate steps and distill experience
 │   ├── bank.py          # Index and retrieve experience
 │   ├── agent.py         # Plan, retrieve, integrate, and reflect
@@ -32,19 +32,22 @@ R²-Mem/
 
 ## Environment Setup
 
-Use Linux, Python 3.12, and JDK 21. Set `JAVA_HOME` and add `$JAVA_HOME/bin` to `PATH`. From the repository root, install the client dependencies and check out the pinned GAM code and LoCoMo data.
+Use Linux, Python 3.12, and JDK 21. Set `JAVA_HOME` and add `$JAVA_HOME/bin` to `PATH`.
+
+For the GAM baseline, use the [original authors’ research code](https://github.com/VectorSpaceLab/general-agentic-memory/tree/565db2cc2518d377e44389b82aecf3cc129d5fe5/research). R²-Mem imports it from a separate checkout. Run the following commands from the R²-Mem repository root.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 
-git clone --filter=blob:none --no-checkout https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search.git ../gam-ref
-git -C ../gam-ref sparse-checkout set gam eval data/locomo
-git -C ../gam-ref checkout --detach e0fe67c7fd8549587a0e00566f02954eb618f26c
+git clone https://github.com/VectorSpaceLab/general-agentic-memory.git ../general-agentic-memory
+git -C ../general-agentic-memory checkout --detach 565db2cc2518d377e44389b82aecf3cc129d5fe5
 
 python -m r2mem locomo --stage prepare
 ```
+
+For an existing checkout, pass `--gam-root /path/to/general-agentic-memory/research` when collecting trajectories or running inference.
 
 ### Launch vLLM
 
@@ -60,13 +63,13 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --port 8000 \
 
 Run these steps in the client environment for one LoCoMo split. Seed 42 uses **conv-30** to build experience and the other nine conversations for testing.
 
-### Step 1 · Run GAM
+### Step 1 · Collect trajectories from the official GAM implementation
 
 ```bash
 python -m r2mem locomo --seeds 42 --stage baseline
 ```
 
-GAM builds the memory index and saves a search trajectory and prediction for each question.
+The adapter calls GAM’s `MemoryAgent` and `ResearchAgent` and saves each trajectory and prediction.
 
 ### Step 2 · Build the experience banks
 
@@ -112,7 +115,7 @@ python -m r2mem narrativeqa
 | HotpotQA · each length | Stratified by GAM F1 | 25 | 103 |
 | NarrativeQA | First 60 of 300 shuffled, unique document–question pairs | 60 | 240 |
 
-HotpotQA and NarrativeQA download automatically on first use. LoCoMo excludes Category 5. The HotpotQA lengths describe the searchable corpus.
+All three datasets download automatically on first use. LoCoMo excludes Category 5. The HotpotQA lengths describe the searchable corpus.
 
 **Qwen2.5-3B example.** Keep the 7B server on port 8000 for memory construction. Launch a second server using the same vLLM command with `Qwen/Qwen2.5-3B-Instruct` and port `8001`, then run
 
@@ -127,4 +130,4 @@ Each `report-42-43-44.json` gives the mean of the three per-seed results. Within
 
 ## Acknowledgements
 
-We thank the [GAM authors](https://github.com/VectorSpaceLab/general-agentic-memory/tree/main/research) for their memory search implementation. This repository uses a [pinned GAM revision](https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search/tree/e0fe67c7fd8549587a0e00566f02954eb618f26c) for the baseline, retrieval tools, and evaluation metrics.
+We thank the [GAM authors](https://github.com/VectorSpaceLab/general-agentic-memory) for releasing their memory search framework, retrieval tools, and evaluation scripts.

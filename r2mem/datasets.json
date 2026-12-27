@@ -1,5 +1,11 @@
 [
   {
+    "url": "https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo10.json",
+    "file": "data/locomo/locomo10.json",
+    "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+    "size": 2805274
+  },
+  {
     "url": "https://huggingface.co/datasets/BytedTsinghua-SIA/hotpotqa/resolve/27275ff4fee67ac0acb6478e405e7ac07efbdc1a/eval_400.json",
     "file": "data/hotpotqa/eval_400.json",
     "sha256": "da11b9e4fa986476e0d29cffc4e079b0bf60b761e40dbe18fea182cd663dd9bb",

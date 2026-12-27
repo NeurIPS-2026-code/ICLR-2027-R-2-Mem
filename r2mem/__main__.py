@@ -6,7 +6,7 @@ from . import data, learning
 from .bank import Bank, collect
 from .client import endpoint
 from .common import ROOT, TEMPERATURE, freeze, read, write
-from .gam_adapter import Documents
+from .gam_adapter import GAM_ROOT, Documents
 from .report import report
 
 
@@ -143,7 +143,7 @@ def main():
     cli.add_argument(
         "--stage", choices=["prepare", "baseline", "learn", "test", "report", "all"], default="all"
     )
-    cli.add_argument("--gam-root", type=Path, default=Path("../gam-ref"))
+    cli.add_argument("--gam-root", type=Path, default=GAM_ROOT)
     cli.add_argument("--model", default="Qwen/Qwen2.5-7B-Instruct")
     cli.add_argument("--url", default="http://127.0.0.1:8000/v1")
     cli.add_argument("--memory-model", default="Qwen/Qwen2.5-7B-Instruct")

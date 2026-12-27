@@ -1,5 +1,4 @@
-from gam import ReflectionDecision, ResearchAgent, Result, SearchPlan
-from gam.prompts import Integrate_PROMPT
+from gam_research import ReflectionDecision, ResearchAgent, Result, SearchPlan
 
 from .common import condition, prompt, schema
 
@@ -38,26 +37,13 @@ def fit_pages(hits, template, question, notes, tokenizer):
     return size, "\n".join(lines[:size])
 
 
-class Search(ResearchAgent):
-    def __init__(self, memory, pages, tools, generator, page_tokenizer=None):
-        super().__init__(
-            memory_store=memory, page_store=pages, generator=generator, retrievers={}, max_iters=3
-        )
-        self.retrievers = tools
+class R2Mem(ResearchAgent):
+    def __init__(self, *, bank, page_tokenizer=None, **kwargs):
+        super().__init__(**kwargs)
+        self.bank = bank
         self.page_tokenizer = page_tokenizer
         self.page_counts = []
         self.routing = []
-
-    def _integrate(self, hits, result, question):
-        k, _ = fit_pages(hits, Integrate_PROMPT, question, result.content, self.page_tokenizer)
-        self.page_counts.append([len(hits), k])
-        return super()._integrate(hits[:k], result, question)
-
-
-class R2Mem(Search):
-    def __init__(self, *args, bank, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.bank = bank
 
     def _rules(self, module, question, result=None):
         template = prompt("situation_" + module.lower())

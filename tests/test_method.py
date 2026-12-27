@@ -13,10 +13,10 @@ from r2mem import data, learning
 from r2mem.bank import Bank, collect
 from r2mem.client import Generator
 from r2mem.common import read, seed_for, write
-from r2mem.gam_adapter import Documents, connect
+from r2mem.gam_adapter import GAM_ROOT, Documents, connect
 from r2mem.report import online_tokens, report
 
-ROOT = Path(os.environ.get("GAM_ROOT", "../gam-ref"))
+ROOT = Path(os.environ.get("GAM_ROOT", GAM_ROOT))
 PLAN = {
     "info_needs": ["owner"],
     "tools": ["page_index"],
@@ -105,7 +105,8 @@ class Protocol(unittest.TestCase):
         self.assertLess(len(sent), 30100)
 
     def test_locomo(self):
-        rows, docs = data.locomo(ROOT / "data/locomo/locomo10.json")
+        cache = Path(os.environ.get("R2MEM_CACHE", "cache"))
+        rows, docs = data.load(SimpleNamespace(dataset="locomo", cache=cache))
         self.assertEqual(len(docs), 10)
         for s, conv in data.SOURCES.items():
             parts = data.split("locomo", rows, s)
@@ -256,6 +257,7 @@ class Protocol(unittest.TestCase):
             index.page_store = pages
             ctx = memory, pages, {"page_index": index}, "one"
             doc = Documents.__new__(Documents)
+            doc.gam = g
             from threading import Lock
 
             doc.eval, doc.args, doc.lock, doc.tokenizer = (

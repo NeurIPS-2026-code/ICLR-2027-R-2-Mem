@@ -5,24 +5,36 @@ import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
+from pathlib import Path
 from threading import Lock
 
 from .client import Generator, endpoint
 from .common import TEMPERATURE, prompt, read, write
 from .data import checksum
 
-AGENT_SHA = "53b8e9b3cf0f511763ca90ff84970a08784fe7162146daf32e9258fb8442f436"
+GAM_ROOT = Path("../general-agentic-memory/research")
+AGENT_SHA = "48e7e2b2be41fbc4f84ff6971a16a6a599804090b94e0da3bcb91436a7da082d"
 
 
 def connect(root, dataset):
-    if checksum(root / "gam/agents/research_agent.py") != AGENT_SHA:
-        raise ValueError("Use the GAM revision in README.md")
-    sys.path.insert(0, str(root.resolve()))
-    import gam
+    root = root.resolve()
+    agent = root / "gam_research/agents/research_agent.py"
+    if not agent.is_file():
+        raise FileNotFoundError(
+            "Set --gam-root to the official GAM research/ directory (see README.md)"
+        )
+    if checksum(agent) != AGENT_SHA:
+        raise ValueError("Use the official GAM revision in README.md")
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    import gam_research
 
-    if not (root / "gam").samefile(os.path.dirname(gam.__file__)):
-        raise ImportError("Unexpected GAM import")
-    return gam, importlib.import_module(f"eval.{dataset}_test")
+    evaluation = importlib.import_module(f"eval.{dataset}_test")
+    if not (root / "gam_research/__init__.py").samefile(gam_research.__file__) or not (
+        root / "eval" / f"{dataset}_test.py"
+    ).samefile(evaluation.__file__):
+        raise ImportError("GAM and its evaluation scripts must come from --gam-root")
+    return gam_research, evaluation
 
 
 class CheckedTool:
@@ -82,7 +94,7 @@ class Documents:
 
     def prepare(self, sid, seed):
         import numpy as np
-        from gam.retriever.dense_retriever import _build_faiss_index
+        from gam_research.retriever.dense_retriever import _build_faiss_index
         from pyserini.search.lucene import LuceneSearcher
 
         g = self.gam
@@ -149,7 +161,7 @@ class Documents:
         return memory, pages, {"vector": vector, "keyword": keyword, "page_index": page}, digest
 
     def predict(self, qid, row, context, seed, bank):
-        from .agent import R2Mem, Search
+        from .agent import R2Mem
 
         memory, pages, tools, digest = context
         wrapped = {k: CheckedTool(v, self.lock) for k, v in tools.items()}
@@ -158,31 +170,28 @@ class Documents:
         answer = Generator(
             self.model, TEMPERATURE, 128 if bank is None else 256, None, seed, qid, "answer"
         )
-        args = (
-            memory,
-            pages,
-            wrapped,
-            reader,
-            self.tokenizer if self.args.dataset == "hotpotqa" else None,
-        )
-        agent = Search(*args) if bank is None else R2Mem(*args, bank=bank)
+        args = {"memory_store": memory, "page_store": pages, "generator": reader, "max_iters": 3}
+        if bank is None:
+            agent = self.gam.ResearchAgent(**args)
+        else:
+            tokenizer = self.tokenizer if self.args.dataset == "hotpotqa" else None
+            agent = R2Mem(**args, bank=bank, page_tokenizer=tokenizer)
+        agent.retrievers = wrapped
         result = agent.research(question)
         trace = result.raw_memory["iterations"]
         if reader.errors or any(t.failed for t in wrapped.values()) or not 1 <= len(trace) <= 3:
             raise RuntimeError(f"Search failed for {qid}")
-        if bank is None:
-            if self.args.dataset == "locomo":
-                template = (
-                    self.eval.make_summary_prompt_category3
-                    if row["category"] == 3
-                    else self.eval.make_summary_prompt
-                )
-            else:
-                template = self.eval.make_prompt
-            text = template(result.integrated_memory, question)
+        if bank is None and self.args.dataset == "locomo":
+            pred = self.eval.answer_with_summary(
+                row["category"], result.integrated_memory, question, answer
+            )
         else:
-            text = prompt("answer").format(summary=result.integrated_memory, question=question)
-        pred = answer.generate_single(text)["text"].strip()
+            text = (
+                self.eval.make_prompt(result.integrated_memory, question)
+                if bank is None
+                else prompt("answer").format(summary=result.integrated_memory, question=question)
+            )
+            pred = answer.generate_single(text)["text"].strip()
         if not pred:
             raise ValueError(f"Empty answer for {qid}")
         if self.args.dataset == "locomo":
@@ -198,9 +207,9 @@ class Documents:
             pred=pred,
             checkpoint=digest,
             trace=trace,
-            routing=agent.routing,
+            routing=agent.routing if bank is not None else [],
             calls=reader.calls + answer.calls,
-            page_counts=agent.page_counts,
+            page_counts=agent.page_counts if bank is not None else [],
             clipped_calls=reader.clips,
             **scores,
         )

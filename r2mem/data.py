@@ -123,12 +123,10 @@ def expand(original, dev, count):
 
 
 def load(args):
-    if args.dataset == "locomo":
-        path = args.gam_root / "data/locomo/locomo10.json"
-        if checksum(path) != "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4":
-            raise ValueError("Unexpected LoCoMo data")
-        return locomo(path)
     files = read(ROOT / "datasets.json")
+    if args.dataset == "locomo":
+        entry = next(x for x in files if x["file"] == "data/locomo/locomo10.json")
+        return locomo(fetch(args.cache, entry))
     if args.dataset == "narrativeqa":
         return narrative([fetch(args.cache, x) for x in files if "narrativeqa/" in x["file"]])
     count = LENGTHS[args.length]
