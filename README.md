@@ -1,20 +1,38 @@
-# R²-Mem
+# 🧠 R²-Mem: Reflective Experience for Memory Search
 
-R²-Mem learns reusable search rules from evaluated memory-search trajectories. The same prompts and retrieval procedure run on LoCoMo, HotpotQA and NarrativeQA.
+## 📄 Abstract
 
-## Method
+A correct answer can hide unnecessary searches. A failed search can still contain a useful plan. **R²-Mem** learns from individual decisions in a memory search trajectory. A **Rubric-guided Evaluator** scores each planning and reflection step and explains what worked or went wrong. A **self-Reflection Learner** turns this feedback into reusable rules. At inference time, the agent retrieves relevant rules to decide what to search for and when to stop, without updating model parameters.
 
-1. **Collect trajectories.** Run GAM independently for each seed, backbone and dataset setting. Each seed builds its own document memories and indexes, then runs search and answering on its source and test questions. Save each question's plan, integrated notes, reflection decisions and prediction. Only that seed's source trajectories enter experience construction.
-2. **Evaluate.** The offline evaluator defaults to GPT-4o. It sees the source question, reference answers, prediction and complete trajectory. Each step receives four Planning and four Reflection scores, each from 0 to 3. Each module is assessed separately.
-3. **Learn.** Keep module scores of 0–5 for corrective rules and 10–12 for positive rules. For each retained example the target Qwen model makes two calls. Keep the summary and situation from the first call and the actionable IF–THEN rule from the second. Both calls receive the evaluator's diagnosis.
-4. **Retrieve.** Planning uses the current request as its condition. Reflection uses the original question and current notes. Encode `(situation)condition` with BGE-M3, normalize the vectors, and select three rules by exact inner product within the corresponding module. Only the selected rules enter the decision prompts.
-5. **Answer.** Plan, retrieve pages and integrate evidence, then check sufficiency. If needed, generate a follow-up request. Stop after at most three rounds. Answer from the last notes. Held-out reference answers are used for scoring and never enter the online agent.
+On LoCoMo with Qwen2.5-3B, the paper reports a **22.9% relative F1 gain** over GAM, **12.9% fewer online tokens**, and **20.2% fewer search iterations**.
 
-[Learning and evaluation](r2mem/learning.py) · [Experience retrieval](r2mem/bank.py) · [Search](r2mem/agent.py) · [Prompts](r2mem/prompts/) · [Splits](r2mem/data.py)
+## Framework Overview
 
-## Setup
+![R²-Mem builds separate planning and reflection experience banks offline and retrieves relevant rules during search.](assets/pipeline.png)
 
-Use Linux, Python 3.12 and JDK 21. Set `JAVA_HOME` to the JDK and put its `bin` directory on `PATH`. Run commands from this directory. Keep the client environment active because the Lucene indexer invokes `python`.
+- **Offline.** The evaluator reads the full GAM trajectory, prediction, and reference answer for each source question. It scores Planning and Reflection separately on four criteria, each from 0 to 3. The learner extracts practices to repeat from steps scoring 10–12 and corrective IF–THEN rules from steps scoring 0–5.
+- **Online.** For Planning, the agent describes the information needed by the current query. For Reflection, it assesses the evidence in temporary memory against the original question. BGE-M3 encodes each situation together with its input. The agent retrieves the top three rules from the corresponding bank. Both banks stay fixed during testing.
+
+## Project Structure
+
+```text
+R²-Mem/
+├── r2mem/
+│   ├── __main__.py      # Run the pipeline or individual stages
+│   ├── data.py          # Load datasets and build splits
+│   ├── gam_adapter.py   # Build memory and collect GAM trajectories
+│   ├── learning.py      # Evaluate steps and distill experience
+│   ├── bank.py          # Index and retrieve experience
+│   ├── agent.py         # Plan, retrieve, integrate, and reflect
+│   ├── prompts/         # Evaluator, learner, and search prompts
+│   └── report.py        # Compare GAM and R²-Mem
+├── tests/
+└── requirements.txt
+```
+
+## Environment Setup
+
+Use Linux, Python 3.12, and JDK 21. Set `JAVA_HOME` and add `$JAVA_HOME/bin` to `PATH`. From the repository root, install the client dependencies and check out the pinned GAM code and LoCoMo data.
 
 ```bash
 python3.12 -m venv .venv
@@ -25,15 +43,12 @@ git clone --filter=blob:none --no-checkout https://github.com/NeurIPS-2026-code/
 git -C ../gam-ref sparse-checkout set gam eval data/locomo
 git -C ../gam-ref checkout --detach e0fe67c7fd8549587a0e00566f02954eb618f26c
 
-python -m unittest discover -s tests -v
 python -m r2mem locomo --stage prepare
 ```
 
-The baseline follows the original [GAM authors' research implementation](https://github.com/VectorSpaceLab/general-agentic-memory/tree/main/research). The [pinned compatible checkout](https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search/tree/e0fe67c7fd8549587a0e00566f02954eb618f26c) supplies the memory agent, research loop, retrieval tools, dataset utilities and metrics. The adapter checks the research agent's SHA-256. Use `--gam-root` for a different checkout location. The external experiment scripts are unused.
+### Launch vLLM
 
-### Model service
-
-Use a separate GPU environment with vLLM supporting `structured_outputs` for JSON schemas and regex constraints. Start a local OpenAI-compatible service. For example, in a second terminal with vLLM installed, run
+In a separate GPU environment, start a vLLM server with support for `structured_outputs`.
 
 ```bash
 vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --port 8000 \
@@ -41,19 +56,45 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --port 8000 \
   --enable-prefix-caching --enforce-eager
 ```
 
-The default client uses this service for memory construction, learning and inference. For 3B or 14B, keep 7B on port 8000 and serve the chosen model on port 8001. Add the following options to each run, substituting the selected model name.
+## 🚀 Quick Start
+
+Run these steps in the client environment for one LoCoMo split. Seed 42 uses **conv-30** to build experience and the other nine conversations for testing.
+
+### Step 1 · Run GAM
 
 ```bash
---model Qwen/Qwen2.5-3B-Instruct --url http://127.0.0.1:8001/v1 --memory-url http://127.0.0.1:8000/v1
+python -m r2mem locomo --seeds 42 --stage baseline
 ```
 
-If memory snapshots for every selected seed already exist in the same output directory, you can stop the 7B service and omit `--memory-url` when running another backbone on the same setting and seeds.
+GAM builds the memory index and saves a search trajectory and prediction for each question.
 
-Set `OPENAI_API_KEY` through the client environment or a secret manager. Only offline evaluation requires this key. It sends source trajectories and source answers to the OpenAI API and incurs API charges. The default judge is `gpt-4o`. Record any override of `--judge` and use a fresh output directory when changing judges. Use `VLLM_API_KEY` only for an authenticated local service.
+### Step 2 · Build the experience banks
 
-## Reproduction
+Set `OPENAI_API_KEY` in the client environment. This step sends the 81 source trajectories and their reference answers to GPT-4o for evaluation and incurs API charges. The local Qwen model distills the feedback into planning and reflection rules.
 
-Run the following commands in the client environment. The default seeds are 42, 43 and 44. Append `--seeds 42` to start with one split. Each seed determines the split and the sampling seeds for memory construction, GAM search and answer generation. For example, LoCoMo runs GAM on all 1,540 questions for each seed, for a total of 4,620 baseline predictions per backbone. A complete run can take substantial GPU time.
+```bash
+python -m r2mem locomo --seeds 42 --stage learn
+```
+
+### Step 3 · Run R²-Mem
+
+```bash
+python -m r2mem locomo --seeds 42 --stage test
+```
+
+R²-Mem answers the 1,459 held-out questions using the same memory snapshot as GAM. It can search for up to three rounds. The agent never sees the test reference answers.
+
+### Step 4 · Compare results
+
+```bash
+python -m r2mem locomo --seeds 42 --stage report
+```
+
+Open `outputs/locomo/Qwen2.5-7B-Instruct/report-42.json` for the four question categories and overall results.
+
+## Reproduce the Three Benchmarks
+
+Run each command separately for the full pipeline. GAM runs independently for seeds 42, 43, and 44. Each seed builds its own experience banks from its own GAM trajectories. Rerun a command to resume.
 
 ```bash
 python -m r2mem locomo
@@ -63,35 +104,27 @@ python -m r2mem hotpotqa --length 448k
 python -m r2mem narrativeqa
 ```
 
-| Dataset | Source per split | Test per split | Backbones |
-|---|---:|---:|---|
-| LoCoMo | 81 / 152 / 150 | 1,459 / 1,388 / 1,390 | 3B, 7B, 14B |
-| HotpotQA, each length | 25 | 103 | 3B, 7B |
-| NarrativeQA | 60 | 240 | 3B, 7B |
-| HotpotQA, expanded, each length | 50 | 206 | 3B, 7B |
-| NarrativeQA, expanded | 120 | 480 | 3B, 7B |
+| Dataset | Experience source | Source questions | Test questions |
+|---|---|---:|---:|
+| LoCoMo · 42 | conv-30 | 81 | 1,459 |
+| LoCoMo · 43 | conv-26 | 152 | 1,388 |
+| LoCoMo · 44 | conv-47 | 150 | 1,390 |
+| HotpotQA · each length | Stratified by GAM F1 | 25 | 103 |
+| NarrativeQA | First 60 of 300 shuffled, unique document–question pairs | 60 | 240 |
 
-- **LoCoMo** uses the checkout's `locomo10.json`. Exclude category 5. The source conversation is conv-30, conv-26 or conv-47 respectively. All other conversations form the test set.
-- **HotpotQA** uses the same 128 MemAgent questions with 400, 1,600 or 3,200 documents. Stratify source sampling by that seed's GAM F1 at each length, grouping perfect, zero and partial scores. Test IDs may differ across seeds, models or lengths. The nominal lengths describe the external corpus. The model context is 32,768 tokens.
-- **NarrativeQA** uses the full story text from the eight test shards. Shuffle questions by seed and take the first 300 unique document–question pairs. The first 60 supply experience. A story can occur on both sides.
-- **Expanded runs** use `--double` on HotpotQA and NarrativeQA. The NarrativeQA extension adds 60 source and 240 test questions. The HotpotQA extension samples 128 additional [validation questions](https://huggingface.co/datasets/hotpotqa/hotpot_qa/tree/1908d6afbbead072334abe2965f91bd2709910ab/distractor) matched by type and yes/no status, then augments each original ten-document context with shuffled distractors. This is a custom extension.
+HotpotQA and NarrativeQA download automatically on first use. LoCoMo excludes Category 5. The HotpotQA lengths describe the searchable corpus.
 
-[Dataset URLs and checksums](r2mem/datasets.json) pin the question files and test shards. They download into `cache/data/` on first use. The expanded HotpotQA file is pinned in [data.py](r2mem/data.py). Follow the upstream data terms. The first model run also needs access to the Qwen tokenizer, BGE-M3 and the o200k_base vocabulary.
+**Qwen2.5-3B example.** Keep the 7B server on port 8000 for memory construction. Launch a second server using the same vLLM command with `Qwen/Qwen2.5-3B-Instruct` and port `8001`, then run
 
-## Stages and outputs
+```bash
+python -m r2mem locomo --model Qwen/Qwen2.5-3B-Instruct \
+  --url http://127.0.0.1:8001/v1 --memory-url http://127.0.0.1:8000/v1
+```
 
-Use `--stage prepare` for a data check without inference. To run stages separately, use `baseline`, `learn`, `test`, then `report` with identical dataset, model and seed options. The default `all` runs the pipeline through reporting. Rerun the same command to resume. Keep one writer per output setting. Select a fresh `--output` directory when changing code, prompts or checkpoints.
+### Results
 
-- `outputs/<setting>/memory/<seed>/` contains document snapshots and indexes. GAM and R²-Mem use the same snapshot within a seed. Backbones with the same memory model can also share that seed's snapshots. LoCoMo uses one page per session. HotpotQA and NarrativeQA use 2,048-token pages with o200k_base and BGE-M3 respectively.
-- `outputs/<setting>/<model>/<seed>/baseline/` holds that run's GAM results. The seed directory also holds split IDs, source digests, grades, distilled items, a frozen bank and held-out predictions. Reporting pairs results by seed, question ID and memory checkpoint. Use a new output directory for the first run after upgrading from a shared baseline. Keep these files local because they contain source material.
-- `report-42-43-44.json` compares GAM and R²-Mem. LoCoMo reports F1 and BLEU-1 for Categories 1–4 followed by Overall. HotpotQA and NarrativeQA report overall F1. F1 and BLEU-1 use a 0–100 scale. Each split is question-weighted, followed by the equal-weight mean across splits. The splits overlap.
-- Both methods report mean online tokens per held-out question for each scope. This includes input and output tokens from search, situation generation, answer generation and recorded generation retries. It excludes memory construction, embedding, offline grading and learning. Each prediction stores per-call usage. Incomplete usage gives `N/A` in the table and `null` in JSON for the affected mean. Avoid adding totals across overlapping splits.
+Each `report-42-43-44.json` gives the mean of the three per-seed results. Within a seed, every test question has equal weight. We report F1 and BLEU-1 on LoCoMo, F1 on HotpotQA and NarrativeQA, and mean online tokens per question on all three benchmarks.
 
-| Stage | Temperature | Output token cap |
-|---|---:|---:|
-| Memory construction (LoCoMo / HotpotQA / NarrativeQA) | 0.3 | 256 / 128 / 112 |
-| Search (GAM and R²-Mem) | 0.3 | 2,048 |
-| Evaluator | 0.3 | 4,096 |
-| Learner | 0.3 | 1,024 |
+## Acknowledgements
 
-The comparison measures the complete systems. See the [inference code](r2mem/gam_adapter.py) for generation settings. Rebuilding memories, changing model revisions or changing the external judge can affect scores. Tests exercise the policy with scripted model outputs, the external search loop and FAISS. They require no API credentials.
+We thank the [GAM authors](https://github.com/VectorSpaceLab/general-agentic-memory/tree/main/research) for their memory search implementation. This repository uses a [pinned GAM revision](https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search/tree/e0fe67c7fd8549587a0e00566f02954eb618f26c) for the baseline, retrieval tools, and evaluation metrics.
