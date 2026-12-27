@@ -12,37 +12,40 @@ from test_method import TRACE, Encoder, Stub, grades
 
 from r2mem import __main__ as cli
 from r2mem.common import read
+from r2mem.gam_adapter import Documents
 
 
 class Pipeline(unittest.TestCase):
     def test_resume(self):
-        class Documents:
-            def __init__(self, *args):
+        generated = []
+
+        class FakeDocuments(Documents):
+            def __init__(self, args, docs, base):
+                self.args = args
                 self.model = model
 
-            def run(self, rows, ids, out, seed=None, bank=None):
-                for q in ids:
-                    if seed is not None:
-                        for entries in bank.records.values():
-                            self_ids = {e["qid"] for e in entries}
-                            if self_ids.intersection(ids):
-                                raise AssertionError("Source/test overlap")
-                    cli.write(
-                        out / f"{q}.json",
-                        {
-                            "qid": q,
-                            "seed": seed,
-                            "pred": "x",
-                            "trace": TRACE,
-                            "checkpoint": "same",
-                            "f1": 10 if seed is None else 15,
-                        },
-                    )
+            def prepare(self, sid, seed):
+                return f"{sid}-{seed}"
+
+            def predict(self, qid, row, context, seed, bank):
+                if bank is not None:
+                    for entries in bank.records.values():
+                        if qid in {e["qid"] for e in entries}:
+                            raise AssertionError("Source/test overlap")
+                generated.append((seed, qid, bank is None))
+                return {
+                    "qid": qid,
+                    "seed": seed,
+                    "pred": f"prediction-{seed}",
+                    "trace": TRACE,
+                    "checkpoint": context,
+                    "f1": seed - 33 if bank is None else 15,
+                }
 
         model = Stub(
-            *[{"thinking": "ok", "summary": "notes", "situation": "a", "experience": "rule"}] * 24
+            *[{"thinking": "ok", "summary": "notes", "situation": "a", "experience": "rule"}] * 72
         )
-        judge = Stub(*[{"results": grades()}] * 3)
+        judge = Stub(*[{"results": grades()}] * 9)
         rows = {
             f"q{n}": {"question": "question", "gold": ["reference"], "sid": "document"}
             for n in range(5)
@@ -50,9 +53,9 @@ class Pipeline(unittest.TestCase):
         parts = {"source": ["q0", "q1", "q2"], "test": ["q3", "q4"]}
         with (
             TemporaryDirectory() as tmp,
-            patch.object(cli, "Documents", Documents),
+            patch.object(cli, "Documents", FakeDocuments),
             patch.object(cli.data, "load", return_value=(rows, {})),
-            patch.object(cli.data, "split", return_value=parts),
+            patch.object(cli.data, "split", return_value=parts) as split,
             patch.object(cli, "endpoint", return_value=judge),
             patch.dict(
                 sys.modules,
@@ -65,19 +68,32 @@ class Pipeline(unittest.TestCase):
             patch.object(
                 sys,
                 "argv",
-                ["r2mem", "hotpotqa", "--seeds", "42", "--output", tmp, "--workers", "1"],
+                ["r2mem", "hotpotqa", "--output", tmp, "--workers", "1"],
             ),
             redirect_stdout(StringIO()),
         ):
             cli.main()
-            cli.main()
-            self.assertEqual(len(judge.requests), 3)
-            self.assertEqual(len(model.requests), 24)
             out = Path(tmp) / "hotpotqa-56k/Qwen2.5-7B-Instruct"
+            self.assertEqual(len(generated), 21)
+            for i, seed in enumerate((42, 43, 44)):
+                self.assertEqual(split.call_args_list[i].args[-1]["q0"], seed - 33)
+                self.assertIn(f"prediction-{seed}", judge.requests[3 * i][0][1]["content"])
+                for q in rows:
+                    self.assertIn((seed, q, True), generated)
+                    baseline = read(out / str(seed) / "baseline" / f"{q}.json")
+                    self.assertEqual(baseline["seed"], seed)
+            generated.clear()
+            cli.main()
+            self.assertFalse(generated)
+            self.assertEqual(len(judge.requests), 9)
+            self.assertEqual(len(model.requests), 72)
             self.assertEqual(
-                read(out / "report-42.json")["summary"]["overall"]["f1"],
+                read(out / "report-42-43-44.json")["summary"]["overall"]["f1"],
                 {"gam": {"mean": 10}, "r2mem": {"mean": 15}},
             )
+            (out / "43/baseline/q4.json").unlink()
+            cli.main()
+            self.assertEqual(generated, [(43, "q4", True)])
             path = out / "42/bank.json"
             path.write_text(json.dumps({}), encoding="utf-8")
             with self.assertRaises(ValueError):

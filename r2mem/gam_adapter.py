@@ -80,30 +80,35 @@ class Documents:
             tokens = enc.encode(doc, add_special_tokens=False)
         return self.eval._smart_split_by_tokens(doc, tokens, 2048, enc)
 
-    def prepare(self, sid):
+    def prepare(self, sid, seed):
         import numpy as np
         from gam.retriever.dense_retriever import _build_faiss_index
         from pyserini.search.lucene import LuceneSearcher
 
         g = self.gam
-        folder = self.base / sid
+        folder = self.base / str(seed) / sid
         snapshot = folder / "memory.json"
         memory, pages = g.InMemoryMemoryStore(), g.InMemoryPageStore()
         partial = folder / "partial.json"
         if snapshot.exists() or partial.exists():
             state = read(snapshot if snapshot.exists() else partial)
+            if state["seed"] != seed:
+                raise ValueError(f"Wrong memory seed for {sid}")
             memory.save(g.MemoryState(**state["memory"]))
             pages.save([g.Page(**p) for p in state["pages"]])
         if not snapshot.exists():
             if self.args.memory_model != self.args.model and not self.args.memory_url:
                 raise ValueError("Point --memory-url to the shared 7B service")
             limit = {"locomo": 256, "hotpotqa": 128, "narrativeqa": 112}[self.args.dataset]
-            gen = Generator(self.memory_model, TEMPERATURE, limit, role="memory")
+            gen = Generator(
+                self.memory_model, TEMPERATURE, limit, seed=seed, qid=sid, role="memory"
+            )
             agent = g.MemoryAgent(memory_store=memory, page_store=pages, generator=gen)
             chunks = self.chunks(sid)
             if not chunks:
                 raise ValueError(f"Empty document {sid}")
             start = len(pages.load())
+            gen.count = start
             if start > len(chunks):
                 raise ValueError("Unexpected memory snapshot size")
             for j, chunk in enumerate(chunks[start:], start + 1):
@@ -114,6 +119,7 @@ class Documents:
                     write(
                         partial,
                         {
+                            "seed": seed,
                             "memory": memory.load().model_dump(),
                             "pages": [p.model_dump() for p in pages.load()],
                         },
@@ -199,14 +205,14 @@ class Documents:
             **scores,
         )
 
-    def run(self, rows, ids, out, seed=None, bank=None):
+    def run(self, rows, ids, out, seed, bank=None):
         pending = defaultdict(list)
         for q in ids:
             if not (out / f"{q}.json").exists():
                 pending[rows[q]["sid"]].append(q)
 
         def process(sid):
-            context = self.prepare(sid)
+            context = self.prepare(sid, seed)
             for q in pending[sid]:
                 write(out / f"{q}.json", self.predict(q, rows[q], context, seed, bank))
 
@@ -216,4 +222,8 @@ class Documents:
             ThreadPoolExecutor(self.args.workers) as pool,
         ):
             for i, _ in enumerate(pool.map(process, pending), 1):
-                print(f"{out.name} documents {i}/{len(pending)}", file=sys.stderr, flush=True)
+                print(
+                    f"seed {seed} {out.name} documents {i}/{len(pending)}",
+                    file=sys.stderr,
+                    flush=True,
+                )

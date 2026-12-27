@@ -71,15 +71,16 @@ def report(root, rows, seeds):
             raise ValueError("Unknown question IDs")
         pairs = {}
         for q in ids:
-            a, b = read(root / "baseline" / f"{q}.json"), read(folder / "predictions" / f"{q}.json")
+            a = read(folder / "baseline" / f"{q}.json")
+            b = read(folder / "predictions" / f"{q}.json")
             if (
                 a["qid"] != q
                 or b["qid"] != q
                 or a["checkpoint"] != b["checkpoint"]
-                or a["seed"] is not None
+                or a["seed"] != seed
                 or b["seed"] != seed
             ):
-                raise ValueError(f"Unpaired result for {q}")
+                raise ValueError(f"Unpaired result for seed {seed}, question {q}")
             for result in (a, b):
                 result["tokens"] = online_tokens(result)
             pairs[q] = a, b

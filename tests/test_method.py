@@ -169,8 +169,8 @@ class Protocol(unittest.TestCase):
         with TemporaryDirectory() as folder, redirect_stdout(StringIO()):
             root = Path(folder)
             record = {"qid": "q", "checkpoint": "one"}
-            write(root / "baseline/q.json", dict(record, seed=None, f1=10))
             for i in (42, 43, 44):
+                write(root / str(i) / "baseline/q.json", dict(record, seed=i, f1=i - 33))
                 write(root / str(i) / "split.json", {"source": ["source"], "test": ["q"]})
                 calls = [
                     {"role": "research", "total_tokens": i},
@@ -188,6 +188,9 @@ class Protocol(unittest.TestCase):
             self.assertEqual(
                 r["summary"]["overall"]["f1"], {"gam": {"mean": 10}, "r2mem": {"mean": 43}}
             )
+            write(root / "42/baseline/q.json", dict(record, seed=43, f1=10))
+            with self.assertRaisesRegex(ValueError, "Unpaired"):
+                report(root, rows, [42])
             write(root / "42/split.json", {"source": ["q"], "test": ["q"]})
             with self.assertRaisesRegex(ValueError, "overlapping"):
                 report(root, rows, [42])
@@ -203,7 +206,7 @@ class Protocol(unittest.TestCase):
                     {"role": "answer", "total_tokens": 2},
                 ]
                 record = {"qid": q, "checkpoint": "one", "calls": calls, "bleu1": 20}
-                write(root / f"baseline/{q}.json", dict(record, seed=None, f1=10))
+                write(root / f"42/baseline/{q}.json", dict(record, seed=42, f1=10))
                 write(root / f"42/predictions/{q}.json", dict(record, seed=42, f1=row["category"]))
             report(root, dict(rows, source={"category": 1}), [42])
             data = read(root / "report-42.json")
@@ -289,7 +292,9 @@ class Protocol(unittest.TestCase):
             self.assertEqual(doc.model.requests[0][1]["seed"], seed_for(42, "heldout/research/1"))
             doc.model = Stub(PLAN, TRACE[0]["temp_memory"], {"enough": True}, "Ada")
             with redirect_stdout(StringIO()):
-                result = doc.predict("heldout", row, ctx, None, None)
+                result = doc.predict("heldout", row, ctx, 43, None)
+            self.assertEqual(doc.model.requests[0][1]["seed"], seed_for(43, "heldout/research/1"))
+            self.assertEqual(doc.model.requests[-1][1]["seed"], seed_for(43, "heldout/answer/1"))
             self.assertEqual(len(result["trace"]), 1)
             self.assertEqual(result["routing"], [])
             self.assertEqual(len(result["calls"]), 4)

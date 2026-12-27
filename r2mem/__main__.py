@@ -13,8 +13,8 @@ from .report import report
 def build_bank(folder, rows, ids, seed, judge, model, workers):
     def process(q):
         row = rows[q]
-        src = read(folder.parent / "baseline" / f"{q}.json")
-        if src["qid"] != q or src["seed"] is not None or not src["pred"].strip():
+        src = read(folder / "baseline" / f"{q}.json")
+        if src["qid"] != q or src["seed"] != seed or not src["pred"].strip():
             raise ValueError(f"Unexpected source {q}")
         trace = src["trace"]
         path = folder / "grades" / f"{q}.json"
@@ -46,16 +46,14 @@ def run(args):
     if args.stage == "report":
         return report(root, read(shared / "questions.json"), seeds)
     rows, docs = data.load(args)
-    selected = {}
-    if args.dataset != "hotpotqa":
-        selected = {s: data.split(args.dataset, rows, s, args.double) for s in seeds}
-        ids = sorted({q for split in selected.values() for part in split.values() for q in part})
-    else:
-        ids = list(rows)
     freeze(shared / "questions.json", rows)
     freeze(
         shared / "memory_config.json",
-        {"memory_model": args.memory_model, "embedding": args.embedding, "temperature": TEMPERATURE},
+        {
+            "memory_model": args.memory_model,
+            "embedding": args.embedding,
+            "temperature": TEMPERATURE,
+        },
     )
     files = (
         sorted(ROOT.glob("*.py"))
@@ -72,33 +70,42 @@ def run(args):
             "files": {f.name: data.checksum(f) for f in files},
         },
     )
-    if args.stage == "prepare":
-        print(f"{name} | {len(ids)} questions | {len({rows[q]['sid'] for q in ids})} documents")
-        return
     if args.stage == "test" and any(not (root / str(s) / "bank.json").is_file() for s in seeds):
         raise FileNotFoundError("Run the learn stage for every selected seed first")
     runtime = None
     if args.stage in ("all", "baseline", "test"):
         runtime = Documents(args, docs, shared / "memory")
-    if args.stage in ("all", "baseline"):
-        runtime.run(rows, ids, root / "baseline")
-    baseline = {}
-    for q in ids:
-        v = read(root / "baseline" / f"{q}.json")
-        if v["qid"] != q or v["seed"] is not None or not v["pred"].strip() or not v["trace"]:
-            raise ValueError(f"Invalid baseline {q}")
-        baseline[q] = v["f1"]
+    selected = {}
     for seed in seeds:
-        if seed not in selected:
-            selected[seed] = data.split(args.dataset, rows, seed, args.double, baseline)
         folder = root / str(seed)
+        baseline = folder / "baseline"
+        if args.dataset == "hotpotqa":
+            ids = list(rows)
+        else:
+            split = data.split(args.dataset, rows, seed, args.double)
+            selected[seed] = split
+            ids = sorted(split["source"] + split["test"])
+        if args.stage == "prepare":
+            n_docs = len({rows[q]["sid"] for q in ids})
+            print(f"{name} | seed {seed} | {len(ids)} questions | {n_docs} documents")
+            continue
+        if args.stage in ("all", "baseline"):
+            runtime.run(rows, ids, baseline, seed)
+        scores = {}
+        for q in ids:
+            v = read(baseline / f"{q}.json")
+            if v["qid"] != q or v["seed"] != seed or not v["pred"].strip() or not v["trace"]:
+                raise ValueError(f"Invalid baseline for seed {seed}, question {q}")
+            scores[q] = v["f1"]
+        if args.dataset == "hotpotqa":
+            selected[seed] = data.split(args.dataset, rows, seed, args.double, scores)
         freeze(folder / "split.json", selected[seed])
         sources = selected[seed]["source"]
         freeze(
             folder / "sources.json",
-            {q: data.checksum(root / "baseline" / f"{q}.json") for q in sources},
+            {q: data.checksum(baseline / f"{q}.json") for q in sources},
         )
-    if args.stage == "baseline":
+    if args.stage in ("prepare", "baseline"):
         return
     if args.stage in ("all", "learn"):
         judge = None
