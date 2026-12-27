@@ -10,22 +10,22 @@ On LoCoMo with Qwen2.5-3B, the paper reports a **22.9% relative F1 gain** over G
 
 ![R²-Mem builds separate planning and reflection experience banks offline and retrieves relevant rules during search.](assets/pipeline.png)
 
-- **Offline.** The evaluator reads the full GAM trajectory, prediction, and reference answer for each source question. It scores Planning and Reflection separately on four criteria, each from 0 to 3. The learner extracts practices to repeat from steps scoring 10–12 and corrective IF–THEN rules from steps scoring 0–5.
-- **Online.** For Planning, the agent describes the information needed by the current query. For Reflection, it assesses the evidence in temporary memory against the original question. BGE-M3 encodes each situation together with its input. The agent retrieves the top three rules from the corresponding bank. Both banks stay fixed during testing.
+- **Offline.** R²-Mem learns planning and reflection rules from past GAM search trajectories.
+- **Online.** The agent retrieves relevant rules to decide what to search for and when to stop.
 
 ## Project Structure
 
 ```text
 R²-Mem/
 ├── r2mem/
-│   ├── __main__.py      # Run the pipeline or individual stages
-│   ├── data.py          # Load datasets and build splits
-│   ├── gam_adapter.py   # Interface to the official GAM research package
-│   ├── learning.py      # Evaluate steps and distill experience
-│   ├── bank.py          # Index and retrieve experience
-│   ├── agent.py         # Plan, retrieve, integrate, and reflect
-│   ├── prompts/         # Evaluator, learner, and search prompts
-│   └── report.py        # Compare GAM and R²-Mem
+│   ├── __main__.py
+│   ├── data.py
+│   ├── gam_adapter.py
+│   ├── learning.py
+│   ├── bank.py
+│   ├── agent.py
+│   ├── prompts/
+│   └── report.py
 ├── tests/
 └── requirements.txt
 ```
