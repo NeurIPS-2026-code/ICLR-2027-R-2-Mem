@@ -374,6 +374,7 @@ class Protocol(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 result = doc.predict("heldout", row, ctx, 42, bank)
             self.assertEqual(result["trace"], TRACE)
+            self.assertEqual(doc.model.requests[-1][1]["max_tokens"], 256)
             self.assertEqual(len(result["calls"]), 12)
             self.assertEqual(len(result["routing"]), 4)
             self.assertTrue(all(len(r["selected"]) == 3 for r in result["routing"]))
@@ -386,6 +387,7 @@ class Protocol(unittest.TestCase):
                 result = doc.predict("heldout", row, ctx, 43, None)
             self.assertEqual(doc.model.requests[0][1]["seed"], seed_for(43, "heldout/research/1"))
             self.assertEqual(doc.model.requests[-1][1]["seed"], seed_for(43, "heldout/answer/1"))
+            self.assertEqual(doc.model.requests[-1][1]["max_tokens"], 256)
             self.assertEqual(len(result["trace"]), 1)
             self.assertEqual(result["routing"], [])
             self.assertEqual(len(result["calls"]), 4)

@@ -167,9 +167,7 @@ class Documents:
         wrapped = {k: CheckedTool(v, self.lock) for k, v in tools.items()}
         question = row["question"]
         reader = Generator(self.model, TEMPERATURE, 2048, self.tokenizer, seed, qid)
-        answer = Generator(
-            self.model, TEMPERATURE, 128 if bank is None else 256, None, seed, qid, "answer"
-        )
+        answer = Generator(self.model, TEMPERATURE, 256, None, seed, qid, "answer")
         args = {"memory_store": memory, "page_store": pages, "generator": reader, "max_iters": 3}
         if bank is None:
             agent = self.gam.ResearchAgent(**args)
