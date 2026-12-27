@@ -51,6 +51,8 @@ class Stub:
         self.requests = []
 
     def __call__(self, messages, **params):
+        if params["temperature"] < 0.3:
+            raise AssertionError("Unexpected sampling temperature")
         self.requests.append((messages, params))
         value = next(self.queue)
         text = value if isinstance(value, str) else json.dumps(value)
@@ -96,7 +98,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(n, 2)
         self.assertTrue(text.endswith("b" * 12000))
         model = Stub("ok")
-        reader = Generator(model, 0, 2048, tok)
+        reader = Generator(model, 0.3, 2048, tok)
         reader.generate_single("start" + "a" * 32000 + "end")
         sent = model.requests[0][0][0]["content"]
         self.assertTrue(sent.startswith("start") and sent.endswith("end"))

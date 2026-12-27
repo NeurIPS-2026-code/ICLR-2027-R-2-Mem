@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from threading import Lock
 
 from .client import Generator, endpoint
-from .common import prompt, read, write
+from .common import TEMPERATURE, prompt, read, write
 from .data import checksum
 
 AGENT_SHA = "53b8e9b3cf0f511763ca90ff84970a08784fe7162146daf32e9258fb8442f436"
@@ -97,10 +97,8 @@ class Documents:
         if not snapshot.exists():
             if self.args.memory_model != self.args.model and not self.args.memory_url:
                 raise ValueError("Point --memory-url to the shared 7B service")
-            temp, limit = {"locomo": (0.3, 256), "hotpotqa": (0, 128), "narrativeqa": (0, 112)}[
-                self.args.dataset
-            ]
-            gen = Generator(self.memory_model, temp, limit, role="memory")
+            limit = {"locomo": 256, "hotpotqa": 128, "narrativeqa": 112}[self.args.dataset]
+            gen = Generator(self.memory_model, TEMPERATURE, limit, role="memory")
             agent = g.MemoryAgent(memory_store=memory, page_store=pages, generator=gen)
             chunks = self.chunks(sid)
             if not chunks:
@@ -150,10 +148,9 @@ class Documents:
         memory, pages, tools, digest = context
         wrapped = {k: CheckedTool(v, self.lock) for k, v in tools.items()}
         question = row["question"]
-        temp = 0 if bank is None else 0.3
-        reader = Generator(self.model, temp, 2048, self.tokenizer, seed, qid)
+        reader = Generator(self.model, TEMPERATURE, 2048, self.tokenizer, seed, qid)
         answer = Generator(
-            self.model, temp, 128 if bank is None else 256, None, seed, qid, "answer"
+            self.model, TEMPERATURE, 128 if bank is None else 256, None, seed, qid, "answer"
         )
         args = (
             memory,

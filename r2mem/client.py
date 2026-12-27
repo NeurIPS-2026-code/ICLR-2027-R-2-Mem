@@ -2,7 +2,7 @@ import json
 import os
 from urllib.parse import urlsplit
 
-from .common import seed_for
+from .common import TEMPERATURE, seed_for
 
 
 def endpoint(model, url=None):
@@ -32,6 +32,8 @@ def endpoint(model, url=None):
     )
 
     def generate(messages, **params):
+        if params.setdefault("temperature", TEMPERATURE) < TEMPERATURE:
+            raise ValueError(f"Temperature must be at least {TEMPERATURE}")
         return client.chat.completions.create(model=model, messages=messages, **params)
 
     return generate

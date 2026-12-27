@@ -1,6 +1,15 @@
 import json
 
-from .common import MODULES, ROOT, condition, prompt, read, schema, seed_for
+from .common import (
+    MODULES,
+    ROOT,
+    TEMPERATURE,
+    condition,
+    prompt,
+    read,
+    schema,
+    seed_for,
+)
 
 DIMENSIONS = {
     "Planning": {
@@ -67,7 +76,7 @@ def evaluate(judge, messages, n):
     for _ in range(8):
         out = judge(
             messages,
-            temperature=0.2,
+            temperature=TEMPERATURE,
             max_completion_tokens=4096,
             response_format={"type": "json_object"},
         )
@@ -109,7 +118,7 @@ def distill(model, template, inputs, seed, rewrite):
     for attempt in range(6):
         out = model(
             messages,
-            temperature=0.3,
+            temperature=TEMPERATURE,
             max_tokens=1024,
             seed=seed + attempt,
             extra_body={"structured_outputs": {"json": FIELDS}},

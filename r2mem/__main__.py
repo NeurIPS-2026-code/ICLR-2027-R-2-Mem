@@ -5,7 +5,7 @@ from pathlib import Path
 from . import data, learning
 from .bank import Bank, collect
 from .client import endpoint
-from .common import ROOT, freeze, read, write
+from .common import ROOT, TEMPERATURE, freeze, read, write
 from .gam_adapter import Documents
 from .report import report
 
@@ -55,7 +55,7 @@ def run(args):
     freeze(shared / "questions.json", rows)
     freeze(
         shared / "memory_config.json",
-        {"memory_model": args.memory_model, "embedding": args.embedding},
+        {"memory_model": args.memory_model, "embedding": args.embedding, "temperature": TEMPERATURE},
     )
     files = (
         sorted(ROOT.glob("*.py"))
@@ -68,6 +68,7 @@ def run(args):
             "model": args.model,
             "tokenizer": args.tokenizer or args.model,
             "judge": args.judge,
+            "temperature": TEMPERATURE,
             "files": {f.name: data.checksum(f) for f in files},
         },
     )

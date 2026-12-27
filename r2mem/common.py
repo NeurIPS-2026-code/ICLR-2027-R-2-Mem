@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 MODULES = ("Planning", "Reflection")
+TEMPERATURE = 0.3
 ROOT = Path(__file__).parent
 
 

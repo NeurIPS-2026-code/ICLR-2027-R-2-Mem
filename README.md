@@ -89,8 +89,9 @@ Use `--stage prepare` for a data check without inference. To run stages separate
 
 | Stage | Temperature | Output token cap |
 |---|---:|---:|
-| GAM search / answer | 0 | 2,048 / 128 |
-| Evaluator | 0.2 | 4,096 |
+| Memory construction (LoCoMo / HotpotQA / NarrativeQA) | 0.3 | 256 / 128 / 112 |
+| GAM search / answer | 0.3 | 2,048 / 128 |
+| Evaluator | 0.3 | 4,096 |
 | Learner | 0.3 | 1,024 |
 | R²-Mem search / answer | 0.3 | 2,048 / 256 |
 
