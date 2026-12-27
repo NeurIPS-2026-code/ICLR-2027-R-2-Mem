@@ -29,7 +29,7 @@ python -m unittest discover -s tests -v
 python -m r2mem locomo --stage prepare
 ```
 
-The baseline follows the original [GAM authors' research implementation](https://github.com/VectorSpaceLab/general-agentic-memory/tree/main/research). The [pinned compatible checkout](https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search/tree/e0fe67c7fd8549587a0e00566f02954eb618f26c) supplies the memory agent, research loop, retrieval tools, dataset utilities, baseline answer prompts and metrics. The adapter checks the research agent's SHA-256. Use `--gam-root` for a different checkout location. The external experiment scripts are unused.
+The baseline follows the original [GAM authors' research implementation](https://github.com/VectorSpaceLab/general-agentic-memory/tree/main/research). The [pinned compatible checkout](https://github.com/NeurIPS-2026-code/Reflective-Experience-for-Memory-Search/tree/e0fe67c7fd8549587a0e00566f02954eb618f26c) supplies the memory agent, research loop, retrieval tools, dataset utilities and metrics. The adapter checks the research agent's SHA-256. Use `--gam-root` for a different checkout location. The external experiment scripts are unused.
 
 ### Model service
 
@@ -90,9 +90,8 @@ Use `--stage prepare` for a data check without inference. To run stages separate
 | Stage | Temperature | Output token cap |
 |---|---:|---:|
 | Memory construction (LoCoMo / HotpotQA / NarrativeQA) | 0.3 | 256 / 128 / 112 |
-| GAM search / answer | 0.3 | 2,048 / 128 |
+| Search (GAM and R²-Mem) | 0.3 | 2,048 |
 | Evaluator | 0.3 | 4,096 |
 | Learner | 0.3 | 1,024 |
-| R²-Mem search / answer | 0.3 | 2,048 / 256 |
 
-The comparison measures the complete systems, including different answer prompts and decoding settings. Rebuilding memories, changing model revisions or changing the external judge can affect scores. Tests exercise the policy with scripted model outputs, the external search loop and FAISS. They require no API credentials.
+The comparison measures the complete systems. See the [inference code](r2mem/gam_adapter.py) for generation settings. Rebuilding memories, changing model revisions or changing the external judge can affect scores. Tests exercise the policy with scripted model outputs, the external search loop and FAISS. They require no API credentials.
