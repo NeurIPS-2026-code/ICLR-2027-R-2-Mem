@@ -44,7 +44,15 @@ def run(args):
     shared = args.output / name
     root = shared / args.model.split("/")[-1]
     if args.stage == "report":
-        return report(root, read(shared / "questions.json"), seeds)
+        rows = read(shared / "questions.json")
+        if args.dataset == "hotpotqa":
+            for seed in seeds:
+                split = read(root / str(seed) / "split.json")
+                if split != data.split(args.dataset, rows, seed, args.double):
+                    raise ValueError(
+                        f"HotpotQA seed {seed} uses a different split. Use a fresh --output directory."
+                    )
+        return report(root, rows, seeds)
     rows, docs = data.load(args)
     freeze(shared / "questions.json", rows)
     freeze(
@@ -73,34 +81,28 @@ def run(args):
     )
     if args.stage == "test" and any(not (root / str(s) / "bank.json").is_file() for s in seeds):
         raise FileNotFoundError("Run the learn stage for every selected seed first")
+    selected = {}
+    for seed in seeds:
+        selected[seed] = data.split(args.dataset, rows, seed, args.double)
+        freeze(root / str(seed) / "split.json", selected[seed])
     runtime = None
     if args.stage in ("all", "baseline", "test"):
         runtime = Documents(args, docs, shared / "memory")
-    selected = {}
     for seed in seeds:
         folder = root / str(seed)
         baseline = folder / "baseline"
-        if args.dataset == "hotpotqa":
-            ids = list(rows)
-        else:
-            split = data.split(args.dataset, rows, seed, args.double)
-            selected[seed] = split
-            ids = sorted(split["source"] + split["test"])
+        split = selected[seed]
+        ids = sorted(split["source"] + split["test"])
         if args.stage == "prepare":
             n_docs = len({rows[q]["sid"] for q in ids})
             print(f"{name} | seed {seed} | {len(ids)} questions | {n_docs} documents")
             continue
         if args.stage in ("all", "baseline"):
             runtime.run(rows, ids, baseline, seed)
-        scores = {}
         for q in ids:
             v = read(baseline / f"{q}.json")
             if v["qid"] != q or v["seed"] != seed or not v["pred"].strip() or not v["trace"]:
                 raise ValueError(f"Invalid baseline for seed {seed}, question {q}")
-            scores[q] = v["f1"]
-        if args.dataset == "hotpotqa":
-            selected[seed] = data.split(args.dataset, rows, seed, args.double, scores)
-        freeze(folder / "split.json", selected[seed])
         sources = selected[seed]["source"]
         freeze(
             folder / "sources.json",

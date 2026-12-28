@@ -168,10 +168,43 @@ class Protocol(unittest.TestCase):
             rows = {i: {"sid": "doc", "question": str(i)} for i in range(700)}
             p = data.split("narrativeqa", rows, 42, double)
             self.assertEqual(len(p["source"]), 120 if double else 60)
-            scores = {i: [0, 40, 100][i % 3] for i in range(256 if double else 128)}
-            p = data.split("hotpotqa", scores, 43, double, scores)
-            self.assertEqual(set(p["source"] + p["test"]), set(scores))
-            self.assertEqual(len(p["test"]), 206 if double else 103)
+
+    def test_hotpotqa_split_by_id(self):
+        for double in (False, True):
+            ids = [f"hotpotqa-{i}" for i in range(256 if double else 128)]
+            changed = {q: {"gold": ["changed"], "f1": 100} for q in reversed(ids)}
+            sources = set()
+            for seed in (42, 43, 44):
+                split = data.split("hotpotqa", ids, seed, double)
+                self.assertEqual(split, data.split("hotpotqa", changed, seed, double))
+                self.assertEqual(len(split["source"]), 50 if double else 25)
+                self.assertEqual(len(split["test"]), 206 if double else 103)
+                self.assertCountEqual(split["source"] + split["test"], ids)
+                sources.add(frozenset(split["source"]))
+            self.assertEqual(len(sources), 3)
+
+    def test_hotpotqa_expansion_ignores_labels(self):
+        original = [{"index": 0, "input": "original question"}]
+        dev = [
+            {
+                "question": f"query {i}",
+                "answer": "yes",
+                "context": {
+                    "title": [f"title-{i}-{j}" for j in range(10)],
+                    "sentences": [["text"]] * 10,
+                },
+            }
+            for i in range(322)
+        ]
+        first = list(data.expand(original, dev, 400))
+        for row in dev:
+            row["answer"] = "different"
+        second = list(data.expand(original, dev, 400))
+        self.assertEqual(len(first), 1)
+        self.assertNotEqual(first[0]["index"], 0)
+        self.assertEqual(first[0]["index"], second[0]["index"])
+        self.assertEqual(first[0]["context"], second[0]["context"])
+        self.assertEqual(second[0]["answers"], ["different"])
 
     def test_learning(self):
         messages = learning.evaluation_messages("who", ["reference"], "prediction", TRACE)

@@ -2,7 +2,6 @@ import hashlib
 import random
 import re
 import shutil
-from collections import Counter
 from urllib.request import urlopen
 
 from .common import ROOT, read
@@ -84,10 +83,8 @@ def narrative(files):
 
 
 def expand(original, dev, count):
-    def group(x):
-        return x["type"], x["answer"].strip().casefold() in ("yes", "no")
-
-    need = Counter(group(dev[x["index"]]) for x in original)
+    original_ids = {x["index"] for x in original}
+    remaining = len(original)
     seen = {normalized(x["input"]) for x in original}
     corpus = {}
     for x in dev:
@@ -100,13 +97,11 @@ def expand(original, dev, count):
     random.Random(20261227).shuffle(order)
     for i in order:
         x = dev[i]
-        q, g, c = normalized(x["question"]), group(x), x["context"]
-        if not q or q in seen or not need[g] or len(set(c["title"])) != 10:
-            continue
-        if not set(x["supporting_facts"]["title"]) <= set(c["title"]):
+        q, c = normalized(x["question"]), x["context"]
+        if i in original_ids or not q or q in seen or len(set(c["title"])) != 10:
             continue
         seen.add(q)
-        need[g] -= 1
+        remaining -= 1
         pars = dict(zip(c["title"], map("".join, c["sentences"])))
         rng = random.Random(f"qa5-v1:{i}")
         for title in rng.sample(titles, 3210):
@@ -117,7 +112,7 @@ def expand(original, dev, count):
         rng.shuffle(items)
         text = "\n\n".join(f"Document {j}:\n{k}\n{v}" for j, (k, v) in enumerate(items, 1))
         yield {"index": i, "input": x["question"], "answers": [x["answer"]], "context": text}
-        if not any(need.values()):
+        if not remaining:
             return
     raise ValueError("Incomplete distractor sample")
 
@@ -146,7 +141,7 @@ def load(args):
     return rows, docs
 
 
-def split(dataset, rows, seed, double=False, scores=None):
+def split(dataset, rows, seed, double=False):
     rng = random.Random(seed)
     ids = list(rows)
     if dataset == "locomo":
@@ -161,17 +156,8 @@ def split(dataset, rows, seed, double=False, scores=None):
         ids = list(unique.values())
         source = ids[:60] + ids[300:360]
     else:
-        bins = [[], [], []]
-        for q in ids:
-            f = scores[q]
-            if not 0 <= f <= 100:
-                raise ValueError("Invalid baseline F1")
-            bins[0 if f == 100 else 1 if f == 0 else 2].append(q)
-        count = 50 if double else 25
-        sizes = [len(b) * count // len(ids) for b in bins]
-        sizes[sizes.index(max(sizes))] += count - sum(sizes)
-        source = [q for b, n in zip(bins, sizes) for q in rng.sample(b, n)]
-        rng.shuffle(source)
+        ids.sort()
+        source = rng.sample(ids, 50 if double else 25)
     chosen = set(source)
     test = [q for q in ids if q not in chosen]
     expected = {

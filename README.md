@@ -4,7 +4,7 @@
 
 A correct answer can hide unnecessary searches. A failed search can still contain a useful plan. **R²-Mem** learns from individual decisions in a memory search trajectory. A **Rubric-guided Evaluator** scores each planning and reflection step and explains what worked or went wrong. A **self-Reflection Learner** turns this feedback into reusable rules. At inference time, the agent retrieves relevant rules to decide what to search for and when to stop, without updating model parameters.
 
-On LoCoMo with Qwen2.5-3B, the paper reports a **22.9% relative F1 gain** over GAM, **12.9% fewer online tokens**, and **20.2% fewer search iterations**.
+On LoCoMo with Qwen2.5-3B, the paper reports a **22.8% relative F1 gain** over GAM, **12.9% fewer online tokens**, and **20.2% fewer search iterations**.
 
 ## Framework Overview
 
@@ -112,10 +112,12 @@ python -m r2mem narrativeqa
 | LoCoMo · 42 | conv-30 | 81 | 1,459 |
 | LoCoMo · 43 | conv-26 | 152 | 1,388 |
 | LoCoMo · 44 | conv-47 | 150 | 1,390 |
-| HotpotQA · each length | Stratified by GAM F1 | 25 | 103 |
+| HotpotQA · each length | Seeded random sample of question IDs | 25 | 103 |
 | NarrativeQA | First 60 of 300 shuffled, unique document–question pairs | 60 | 240 |
 
 All three datasets download automatically on first use. LoCoMo excludes Category 5. The HotpotQA lengths describe the searchable corpus.
+
+For HotpotQA, each seed fixes the same split across all three lengths before GAM runs. The split uses only question IDs. Results from earlier F1-based splits are not directly comparable.
 
 **Qwen2.5-3B example.** Keep the 7B server on port 8000 for memory construction. Launch a second server using the same vLLM command with `Qwen/Qwen2.5-3B-Instruct` and port `8001`, then run
 
