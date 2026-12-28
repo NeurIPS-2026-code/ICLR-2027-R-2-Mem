@@ -10,7 +10,7 @@ On LoCoMo with Qwen2.5-3B, the paper reports a **22.8% relative F1 gain** over G
 
 ![R²-Mem builds separate planning and reflection experience banks offline and retrieves relevant rules during search.](assets/pipeline.png)
 
-- **Offline.** R²-Mem learns planning and reflection rules from original GAM trajectories.
+- **Offline.** R²-Mem learns planning and reflection rules from original search trajectories.
 - **Online.** The agent retrieves relevant rules to decide what to search for and when to stop.
 
 ## Project Structure
@@ -60,7 +60,7 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --port 8000 \
 
 Run these steps in the client environment for one LoCoMo split. Seed 42 uses **conv-30** to build experience and the other nine conversations for testing.
 
-### Step 1 · Collect original GAM trajectories
+### Step 1 · Collect original search trajectories
 
 ```bash
 python -m r2mem locomo --seeds 42 --stage baseline
