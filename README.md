@@ -117,7 +117,7 @@ python -m r2mem narrativeqa
 
 All three datasets download automatically on first use. LoCoMo excludes Category 5. The HotpotQA lengths describe the searchable corpus.
 
-For HotpotQA, each seed fixes the same split across all three lengths before GAM runs. The split uses only question IDs. Results from earlier F1-based splits are not directly comparable.
+For HotpotQA, each seed selects the same question IDs across all three context lengths before GAM runs.
 
 **Qwen2.5-3B example.** Keep the 7B server on port 8000 for memory construction. Launch a second server using the same vLLM command with `Qwen/Qwen2.5-3B-Instruct` and port `8001`, then run
 
