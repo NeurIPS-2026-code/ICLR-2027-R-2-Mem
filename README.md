@@ -10,7 +10,7 @@ On LoCoMo with Qwen2.5-3B, the paper reports a **22.8% relative F1 gain** over G
 
 ![R²-Mem builds separate planning and reflection experience banks offline and retrieves relevant rules during search.](assets/pipeline.png)
 
-- **Offline.** R²-Mem learns planning and reflection rules from past GAM search trajectories.
+- **Offline.** R²-Mem learns planning and reflection rules from original GAM trajectories.
 - **Online.** The agent retrieves relevant rules to decide what to search for and when to stop.
 
 ## Project Structure
@@ -34,20 +34,17 @@ R²-Mem/
 
 Use Linux, Python 3.12, and JDK 21. Set `JAVA_HOME` and add `$JAVA_HOME/bin` to `PATH`.
 
-For the GAM baseline, use the [original authors’ research code](https://github.com/VectorSpaceLab/general-agentic-memory/tree/565db2cc2518d377e44389b82aecf3cc129d5fe5/research). R²-Mem imports it from a separate checkout. Run the following commands from the R²-Mem repository root.
+Run the following commands from the R²-Mem repository root.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 
-git clone https://github.com/VectorSpaceLab/general-agentic-memory.git ../general-agentic-memory
-git -C ../general-agentic-memory checkout --detach 565db2cc2518d377e44389b82aecf3cc129d5fe5
-
 python -m r2mem locomo --stage prepare
 ```
 
-For an existing checkout, pass `--gam-root /path/to/general-agentic-memory/research` when collecting trajectories or running inference.
+For trajectory collection and inference, use `--gam-root /path/to/GAM/research` to specify the local GAM directory (revision `565db2cc`).
 
 ### Launch vLLM
 
@@ -63,13 +60,13 @@ vllm serve Qwen/Qwen2.5-7B-Instruct --host 127.0.0.1 --port 8000 \
 
 Run these steps in the client environment for one LoCoMo split. Seed 42 uses **conv-30** to build experience and the other nine conversations for testing.
 
-### Step 1 · Collect trajectories from the official GAM implementation
+### Step 1 · Collect original GAM trajectories
 
 ```bash
 python -m r2mem locomo --seeds 42 --stage baseline
 ```
 
-The adapter calls GAM’s `MemoryAgent` and `ResearchAgent` and saves each trajectory and prediction.
+This step saves the search trajectory and predicted answer for each question.
 
 ### Step 2 · Build the experience banks
 
@@ -134,4 +131,4 @@ The report warns about missing results and counts only paired questions. Token a
 
 ## Acknowledgements
 
-We thank the [GAM authors](https://github.com/VectorSpaceLab/general-agentic-memory) for releasing their memory search framework, retrieval tools, and evaluation scripts.
+We thank the GAM authors for releasing their memory search framework and evaluation tools.
